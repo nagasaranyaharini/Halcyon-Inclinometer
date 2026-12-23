@@ -23,6 +23,8 @@
       waveSpeed: 1.15,
       eddySpeed: 0.75,
       swellAmp: 0.32,
+      thermalRate: 0.22,
+      thermalIntensity: 1.5,
     },
     2: {
       name: "Rising Flood",
@@ -33,6 +35,8 @@
       waveSpeed: 1.45,
       eddySpeed: 0.95,
       swellAmp: 0.55,
+      thermalRate: 0.28,
+      thermalIntensity: 2.5,
     },
     3: {
       name: "Eddy Surge",
@@ -43,6 +47,8 @@
       waveSpeed: 1.75,
       eddySpeed: 1.3,
       swellAmp: 0.8,
+      thermalRate: 0.34,
+      thermalIntensity: 3.5,
     },
     4: {
       name: "Golden Ebb",
@@ -53,6 +59,8 @@
       waveSpeed: 1.45,
       eddySpeed: 1.05,
       swellAmp: 0.95,
+      thermalRate: 0.38,
+      thermalIntensity: 4.5,
     },
     5: {
       name: "Twilight Squall",
@@ -63,6 +71,8 @@
       waveSpeed: 2.0,
       eddySpeed: 1.55,
       swellAmp: 1.2,
+      thermalRate: 0.44,
+      thermalIntensity: 5.5,
     },
   });
 
@@ -204,6 +214,11 @@
       draggingLoadId: null,
       nodeALoadKg: 4.0,
       nodeBLoadKg: 2.0,
+      thermalValue: 0, // -1 (contraction) .. +1 (expansion)
+      tempC: 18.0,
+      thermalPhase: "ambient", // "expansion" | "contraction" | "ambient"
+      thermalLabel: "AMBIENT",
+      thermalScale: 1.0,
     },
     switchback: createSwitchbackState(1),
     isLevel: false,
@@ -471,7 +486,29 @@
       inc.nodeALoadKg = nodeAKg;
       inc.nodeBLoadKg = nodeBKg;
 
-      const combinedMoment = loadMoment * 0.24 + netBobMoment * 0.72;
+      // Dynamic temperature system: alternates between expansion and contraction
+      const levelPreset = LEVEL_PRESETS[state.level] || LEVEL_PRESETS[1];
+      const thermalWave = Math.sin(state.elapsed * levelPreset.thermalRate);
+      inc.thermalValue = thermalWave;
+      inc.tempC = 18.0 + thermalWave * 8.0; // 10.0°C to 26.0°C
+      inc.thermalScale = 1.0 + thermalWave * 0.065; // physical beam expansion/contraction
+
+      if (thermalWave > 0.25) {
+        inc.thermalPhase = "expansion";
+        inc.thermalLabel = "EXPANSION";
+      } else if (thermalWave < -0.25) {
+        inc.thermalPhase = "contraction";
+        inc.thermalLabel = "CONTRACTION";
+      } else {
+        inc.thermalPhase = "ambient";
+        inc.thermalLabel = "AMBIENT";
+      }
+
+      const thermalTorqueDeg = thermalWave * levelPreset.thermalIntensity;
+      const leverExpansionFactor = 1.0 + thermalWave * 0.1;
+
+      const combinedMoment =
+        loadMoment * 0.24 * leverExpansionFactor + netBobMoment * 0.72;
       inc.trimBias = Math.max(-1, Math.min(1, combinedMoment / 1.4));
 
       // Distribute visual ballast between Node A (left) and Node B (right)
@@ -493,10 +530,11 @@
         sb.sectionFlashTimer = Math.max(0, sb.sectionFlashTimer - dt);
       }
 
-      // Restoring torque from water slope + switchback grade + load/plumb-bob moment
+      // Restoring torque from water slope + switchback grade + thermal drift + load/bob moment
       const springK = 14.0;
       const damping = 5.2;
-      const targetAngle = waveSlopeDeg + sectionGradeDeg + inc.trimBias * 20.0;
+      const targetAngle =
+        waveSlopeDeg + sectionGradeDeg + thermalTorqueDeg + inc.trimBias * 20.0;
       const accel = (targetAngle - inc.beamAngleDeg) * springK - inc.beamAngularVel * damping;
 
       inc.beamAngularVel += accel * dt;

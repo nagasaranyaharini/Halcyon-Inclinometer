@@ -135,7 +135,8 @@
 
     const centerX = w * 0.5;
     const centerY = h * preset.waterYRatio;
-    const halfSpan = Math.min(185, Math.max(115, w * 0.16));
+    const baseHalfSpan = Math.min(185, Math.max(115, w * 0.16));
+    const halfSpan = baseHalfSpan * (inc.thermalScale || 1.0);
     const angleRad = (inc.beamAngleDeg * Math.PI) / 180;
 
     const leftX = centerX - Math.cos(angleRad) * halfSpan;
@@ -466,9 +467,19 @@
     ctx.fillRect(-halfSpan, -5, halfSpan * 2, 10);
 
     const beamGrad = ctx.createLinearGradient(0, -6, 0, 6);
-    beamGrad.addColorStop(0, "#ebd098");
-    beamGrad.addColorStop(0.5, "#b78c47");
-    beamGrad.addColorStop(1, "#7c5e2c");
+    if (inc.thermalPhase === "expansion") {
+      beamGrad.addColorStop(0, "#f7c797");
+      beamGrad.addColorStop(0.5, "#cc8649");
+      beamGrad.addColorStop(1, "#7c4c24");
+    } else if (inc.thermalPhase === "contraction") {
+      beamGrad.addColorStop(0, "#cbe6f0");
+      beamGrad.addColorStop(0.5, "#87a9b8");
+      beamGrad.addColorStop(1, "#4e6a78");
+    } else {
+      beamGrad.addColorStop(0, "#ebd098");
+      beamGrad.addColorStop(0.5, "#b78c47");
+      beamGrad.addColorStop(1, "#7c5e2c");
+    }
     ctx.fillStyle = beamGrad;
     ctx.fillRect(-halfSpan, -4, halfSpan * 2, 8);
 
@@ -738,6 +749,58 @@
       ctx.textAlign = "center";
     }
 
+    // Dynamic Temperature & Thermal Phase Gauge
+    const thermW = Math.min(280, w * 0.72);
+    const thermH = 26;
+    const thermX = centerX - thermW / 2;
+    const thermY = hudY + hudH + 60;
+
+    const thermColor =
+      inc.thermalPhase === "expansion"
+        ? "#f29f67"
+        : inc.thermalPhase === "contraction"
+        ? "#7ad3e6"
+        : "#f7ebd2";
+    const thermIcon =
+      inc.thermalPhase === "expansion"
+        ? "▲"
+        : inc.thermalPhase === "contraction"
+        ? "▼"
+        : "●";
+
+    ctx.fillStyle = "rgba(9, 21, 33, 0.72)";
+    ctx.strokeStyle = "rgba(226, 194, 134, 0.32)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(thermX, thermY, thermW, thermH, 13);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mini thermometer bar
+    const tBarX = thermX + 14;
+    const tBarW = 68;
+    const tBarY = thermY + 10;
+    ctx.fillStyle = "rgba(18, 40, 58, 0.9)";
+    ctx.beginPath();
+    ctx.roundRect(tBarX, tBarY, tBarW, 6, 3);
+    ctx.fill();
+
+    const normTemp = Math.max(0.08, Math.min(1, ((inc.thermalValue || 0) + 1) * 0.5));
+    ctx.fillStyle = thermColor;
+    ctx.beginPath();
+    ctx.roundRect(tBarX, tBarY, tBarW * normTemp, 6, 3);
+    ctx.fill();
+
+    ctx.fillStyle = thermColor;
+    ctx.font = `700 10.5px "Courier New", monospace`;
+    ctx.textAlign = "left";
+    ctx.fillText(
+      `${thermIcon} ${inc.thermalLabel}  ${(inc.tempC || 18).toFixed(1)}°C`,
+      tBarX + tBarW + 12,
+      thermY + 13.5
+    );
+    ctx.textAlign = "center";
+
     // Bottom briefing & directional guidance card
     const cardW = Math.min(560, w * 0.9);
     const cardH = 66;
@@ -783,7 +846,7 @@
       const toastW = Math.min(340, w * 0.8);
       const toastH = 34;
       const toastX = centerX - toastW / 2;
-      const toastY = hudY + hudH + 62;
+      const toastY = hudY + hudH + 92;
       ctx.fillStyle = "rgba(12, 34, 42, 0.92)";
       ctx.strokeStyle = "#8de3b8";
       ctx.lineWidth = 1.5;
