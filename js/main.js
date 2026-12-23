@@ -58,7 +58,18 @@
     }
 
     ctx.clearRect(0, 0, viewWidth, viewHeight);
-    Halcyon.renderCoastalScene(ctx, viewWidth, viewHeight, Halcyon.state);
+    if (Halcyon.state.cameraZoom < 0.99) {
+      Halcyon.renderCoastalScene(ctx, viewWidth, viewHeight, Halcyon.state);
+    }
+    if (Halcyon.renderTidepoolWorld && Halcyon.state.cameraZoom > 0.01) {
+      Halcyon.renderTidepoolWorld(
+        ctx,
+        viewWidth,
+        viewHeight,
+        Halcyon.state,
+        Halcyon.state.cameraZoom
+      );
+    }
     Halcyon.renderUI(ctx, viewWidth, viewHeight, Halcyon.state);
 
     global.requestAnimationFrame(frame);

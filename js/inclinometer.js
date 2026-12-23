@@ -64,7 +64,14 @@
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#e8c88a";
     ctx.font = `600 13px "Courier New", monospace`;
-    ctx.fillText("TIDEPOOL EDDY · INTRODUCTORY SURVEY", centerX, pillY + pillH / 2);
+    const preset = (Halcyon.LEVEL_PRESETS && Halcyon.LEVEL_PRESETS[state.level]) || {
+      name: "Morning Calm",
+    };
+    ctx.fillText(
+      `LEVEL ${state.level}/5 · ${preset.name.toUpperCase()}`,
+      centerX,
+      pillY + pillH / 2
+    );
 
     // Brass Inclinometer Dial
     ctx.save();

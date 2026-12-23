@@ -7,11 +7,66 @@
     INTRO: "intro",
   });
 
+  const LEVEL_PRESETS = Object.freeze({
+    1: {
+      name: "Morning Calm",
+      skyTop: "#10283d",
+      skyMid: "#295575",
+      skyHorizon: "#e4b278",
+      waterYRatio: 0.52,
+      waveSpeed: 1.3,
+      eddySpeed: 0.75,
+      swellAmp: 1.0,
+    },
+    2: {
+      name: "Rising Flood",
+      skyTop: "#13314a",
+      skyMid: "#346a8a",
+      skyHorizon: "#d8c18b",
+      waterYRatio: 0.48,
+      waveSpeed: 1.55,
+      eddySpeed: 0.95,
+      swellAmp: 1.2,
+    },
+    3: {
+      name: "Eddy Surge",
+      skyTop: "#0f2438",
+      skyMid: "#25506d",
+      skyHorizon: "#c9956b",
+      waterYRatio: 0.5,
+      waveSpeed: 1.85,
+      eddySpeed: 1.3,
+      swellAmp: 1.45,
+    },
+    4: {
+      name: "Golden Ebb",
+      skyTop: "#192940",
+      skyMid: "#614c63",
+      skyHorizon: "#efa96e",
+      waterYRatio: 0.56,
+      waveSpeed: 1.45,
+      eddySpeed: 1.05,
+      swellAmp: 1.25,
+    },
+    5: {
+      name: "Twilight Squall",
+      skyTop: "#0a1624",
+      skyMid: "#1e374f",
+      skyHorizon: "#8f6965",
+      waterYRatio: 0.49,
+      waveSpeed: 2.1,
+      eddySpeed: 1.55,
+      swellAmp: 1.75,
+    },
+  });
+
   const Halcyon = (global.Halcyon = global.Halcyon || {});
   Halcyon.GAME_STATES = GAME_STATES;
+  Halcyon.LEVEL_PRESETS = LEVEL_PRESETS;
 
   const state = {
     mode: GAME_STATES.TITLE,
+    level: 1,
     elapsed: 0,
     transitionProgress: 0,
     transitionDuration: 0.85,
@@ -104,9 +159,10 @@
     const timeScale = state.settings.calmSwell ? 0.55 : 1;
     state.elapsed += dt * timeScale;
 
-    // Gentle oceanic swell oscillation (in degrees)
+    // Gentle oceanic swell oscillation (in degrees), scaled by level preset
     const t = state.elapsed;
-    const swellAmp = state.settings.calmSwell ? 0.5 : 1;
+    const preset = LEVEL_PRESETS[state.level] || LEVEL_PRESETS[1];
+    const swellAmp = (state.settings.calmSwell ? 0.5 : 1) * preset.swellAmp;
     state.swellAngleDeg =
       (Math.sin(t * 0.85) * 4.2 + Math.sin(t * 0.37 + 1.1) * 2.1) * swellAmp;
 
