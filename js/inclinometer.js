@@ -625,8 +625,8 @@
 
     const centerX = w * 0.5;
 
-    // Top status pill (Level + Score)
-    const pillW = Math.min(440, w * 0.9);
+    // Top status pill (Level + Score + Time)
+    const pillW = Math.min(480, w * 0.72);
     const pillH = 32;
     const pillX = centerX - pillW / 2;
     const pillY = 20;
@@ -642,16 +642,39 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#e8c88a";
-    ctx.font = `600 12px "Courier New", monospace`;
+    ctx.font = `600 11.5px "Courier New", monospace`;
     const preset = (Halcyon.LEVEL_PRESETS && Halcyon.LEVEL_PRESETS[state.level]) || {
       name: "Morning Calm",
     };
     const scoreVal = state.switchback ? state.switchback.score : 0;
+    const timeVal = state.switchback ? state.switchback.levelElapsed.toFixed(1) : "0.0";
     ctx.fillText(
-      `LEVEL ${state.level}/5 · ${preset.name.toUpperCase()}  |  SCORE ${scoreVal}`,
+      `LVL ${state.level}/5 · ${preset.name.toUpperCase()}  |  SCORE ${scoreVal}  |  ${timeVal}s`,
       centerX,
       pillY + pillH / 2
     );
+
+    // Top-right Quick Audio Pill
+    const audioSettings = Halcyon.audio && Halcyon.audio.settings;
+    const audioOn =
+      !audioSettings || audioSettings.musicEnabled || audioSettings.sfxEnabled;
+    const audW = 102;
+    const audH = 32;
+    const audX = w - audW - 16;
+    const audY = 20;
+    ctx.fillStyle = "rgba(9, 21, 33, 0.78)";
+    ctx.strokeStyle = audioOn
+      ? "rgba(141, 227, 184, 0.55)"
+      : "rgba(226, 194, 134, 0.35)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(audX, audY, audW, audH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = audioOn ? "#8de3b8" : "rgba(244, 235, 217, 0.65)";
+    ctx.font = `700 11px "Courier New", monospace`;
+    ctx.fillText(audioOn ? "♪ AUDIO [M]" : "♪ MUTED [M]", audX + audW / 2, audY + audH / 2);
 
     // Compact Telemetry & Equilibrium HUD in upper sky (above tidepool)
     const palette = getBalancePalette(inc.balanceState);
@@ -899,9 +922,9 @@
     ctx.fillText(guidance, centerX, cardY + 23);
 
     ctx.fillStyle = "rgba(226, 194, 134, 0.9)";
-    ctx.font = `500 11px "Courier New", monospace`;
+    ctx.font = `500 10.5px "Courier New", monospace`;
     ctx.fillText(
-      "Drag Loads & Plumb-Bobs · Tab / 1-2 Bob · WASD / Arrows · R Restart · ESC Menu",
+      "Drag Loads & Bobs · Tab/1-2 Bob · WASD/Arrows · M Mute · R Restart · ESC Menu",
       centerX,
       cardY + 46
     );

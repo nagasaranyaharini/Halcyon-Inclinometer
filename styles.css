@@ -368,6 +368,12 @@ body {
   color: var(--seafoam);
 }
 
+.volume-slider {
+  width: 130px;
+  accent-color: #8de3b8;
+  cursor: pointer;
+}
+
 .modal-footer {
   display: flex;
   justify-content: flex-end;

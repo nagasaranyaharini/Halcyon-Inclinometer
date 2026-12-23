@@ -75,7 +75,8 @@
       }
       draggedLoad.location = bestSlot.location;
       draggedLoad.slot = bestSlot.slot;
-      if (Halcyon.playMenuTick) Halcyon.playMenuTick();
+      if (Halcyon.audio) Halcyon.audio.playDrop();
+      else if (Halcyon.playMenuTick) Halcyon.playMenuTick();
     }
   }
 
@@ -119,6 +120,18 @@
   }
 
   function handleKeyDown(e) {
+    if (Halcyon.audio) {
+      Halcyon.audio.unlockAndStartMusic();
+    }
+
+    if (e.code === "KeyM" && !Halcyon.menu.isModalOpen()) {
+      e.preventDefault();
+      if (Halcyon.audio) {
+        Halcyon.audio.toggleMuteAll();
+      }
+      return;
+    }
+
     if (Halcyon.menu && Halcyon.menu.handleKeyDown(e)) {
       return;
     }
@@ -231,8 +244,26 @@
 
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
+    if (Halcyon.audio) {
+      Halcyon.audio.unlockAndStartMusic();
+    }
+
     const { x, y } = getCanvasCoords(e);
     const inc = Halcyon.state.inclinometer;
+
+    // Check top-right Audio Pill click during gameplay
+    if (
+      Halcyon.state.mode === Halcyon.GAME_STATES.INTRO &&
+      x >= viewWidth - 118 &&
+      x <= viewWidth - 14 &&
+      y >= 18 &&
+      y <= 52
+    ) {
+      if (Halcyon.audio) {
+        Halcyon.audio.toggleMuteAll();
+      }
+      return;
+    }
 
     const hitLoadId = hitTestLoad(x, y);
     if (hitLoadId) {
@@ -242,7 +273,7 @@
       if (canvas.setPointerCapture) {
         canvas.setPointerCapture(e.pointerId);
       }
-      if (Halcyon.playMenuTick) Halcyon.playMenuTick();
+      if (Halcyon.audio) Halcyon.audio.playGrab();
       return;
     }
 
@@ -254,7 +285,7 @@
       if (canvas.setPointerCapture) {
         canvas.setPointerCapture(e.pointerId);
       }
-      if (Halcyon.playMenuTick) Halcyon.playMenuTick();
+      if (Halcyon.audio) Halcyon.audio.playGrab();
     }
   });
 

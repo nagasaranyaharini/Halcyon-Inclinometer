@@ -95,12 +95,27 @@
 
   function renderSettingsBody() {
     const s = Halcyon.state.settings;
+    const a = Halcyon.audio
+      ? Halcyon.audio.settings
+      : { musicEnabled: true, sfxEnabled: s.soundEnabled, masterVolume: 0.7 };
+    const volPct = Math.round(a.masterVolume * 100);
+
     modalBody.innerHTML = `
       <div class="setting-row">
-        <span>Brass Chime &amp; Menu Audio</span>
-        <button type="button" id="toggle-sound" class="toggle-btn ${s.soundEnabled ? "is-on" : ""}">
-          ${s.soundEnabled ? "ON" : "OFF"}
+        <span>Background Coastal Music</span>
+        <button type="button" id="toggle-music" class="toggle-btn ${a.musicEnabled ? "is-on" : ""}">
+          ${a.musicEnabled ? "ON" : "OFF"}
         </button>
+      </div>
+      <div class="setting-row">
+        <span>Gameplay Sound Effects</span>
+        <button type="button" id="toggle-sfx" class="toggle-btn ${a.sfxEnabled ? "is-on" : ""}">
+          ${a.sfxEnabled ? "ON" : "OFF"}
+        </button>
+      </div>
+      <div class="setting-row">
+        <span>Master Volume (<span id="vol-label">${volPct}%</span>)</span>
+        <input type="range" id="volume-slider" class="volume-slider" min="0" max="100" value="${volPct}" />
       </div>
       <div class="setting-row">
         <span>Gentle Swell (Reduced Motion)</span>
@@ -110,13 +125,35 @@
       </div>
     `;
 
-    const soundBtn = document.getElementById("toggle-sound");
+    const musicBtn = document.getElementById("toggle-music");
+    const sfxBtn = document.getElementById("toggle-sfx");
+    const volSlider = document.getElementById("volume-slider");
+    const volLabel = document.getElementById("vol-label");
     const motionBtn = document.getElementById("toggle-motion");
 
-    soundBtn.addEventListener("click", () => {
-      s.soundEnabled = !s.soundEnabled;
-      if (s.soundEnabled) Halcyon.playMenuTick();
+    musicBtn.addEventListener("click", () => {
+      if (Halcyon.audio) {
+        Halcyon.audio.unlockAndStartMusic();
+        Halcyon.audio.setMusicEnabled(!a.musicEnabled);
+        Halcyon.audio.playMenuTick();
+      }
       renderSettingsBody();
+    });
+
+    sfxBtn.addEventListener("click", () => {
+      if (Halcyon.audio) {
+        Halcyon.audio.setSfxEnabled(!a.sfxEnabled);
+        if (a.sfxEnabled) Halcyon.audio.playMenuTick();
+      }
+      renderSettingsBody();
+    });
+
+    volSlider.addEventListener("input", () => {
+      const val = parseInt(volSlider.value, 10) / 100;
+      if (volLabel) volLabel.textContent = `${volSlider.value}%`;
+      if (Halcyon.audio) {
+        Halcyon.audio.setMasterVolume(val);
+      }
     });
 
     motionBtn.addEventListener("click", () => {

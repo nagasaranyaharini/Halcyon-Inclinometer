@@ -764,7 +764,11 @@
       inc.stabilityScore = Math.round(
         (inc.portBalance.stabilityScore + inc.starboardBalance.stabilityScore) * 0.5
       );
+      const wasBalanced = inc.isBalanced;
       inc.isBalanced = inc.balanceState === BALANCE_STATES.BALANCED;
+      if (!wasBalanced && inc.isBalanced && Halcyon.audio) {
+        Halcyon.audio.playBalanceLock();
+      }
 
       if (sb.outcome === "playing") {
         sb.levelElapsed += dt;
@@ -817,6 +821,9 @@
               if (state.level < 5 && state.unlockedLevel <= state.level) {
                 state.unlockedLevel = state.level + 1;
                 saveUnlockedLevel(state.unlockedLevel);
+              }
+              if (Halcyon.audio) {
+                Halcyon.audio.playLevelWin();
               }
 
               announce(
