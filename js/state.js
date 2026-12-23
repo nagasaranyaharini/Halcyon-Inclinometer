@@ -52,10 +52,12 @@
       waterYRatio: 0.5,
       waveSpeed: 1.75,
       eddySpeed: 1.3,
-      swellAmp: 0.8,
+      swellAmp: 0.72,
       thermalRate: 0.34,
-      thermalIntensity: 3.5,
-      eddyStrength: 3.2,
+      thermalIntensity: 3.2,
+      eddyStrength: 2.9,
+      eddyDriftMult: 1.45,
+      holdRate: 0.44,
     },
     4: {
       name: "Golden Ebb",
@@ -97,6 +99,15 @@
   ]);
 
   function createInitialLoads(level) {
+    if (level >= 3) {
+      return [
+        { id: "iron", name: "Iron Ballast", short: "4kg", mass: 4, color: "#7a8c99", shape: "cylinder", location: "A", slot: 0 },
+        { id: "stone", name: "Basalt Core", short: "3kg", mass: 3, color: "#687882", shape: "stone", location: "B", slot: 2 },
+        { id: "brass", name: "Brass Weight", short: "2kg", mass: 2, color: "#d8b470", shape: "weight", location: "C", slot: 1 },
+        { id: "copper", name: "Copper Core", short: "2kg", mass: 2, color: "#c97a57", shape: "cylinder", location: "tray", slot: 0 },
+        { id: "buoy", name: "Cedar Float", short: "1kg", mass: 1, color: "#c28c59", shape: "float", location: "tray", slot: 1 },
+      ];
+    }
     if (level === 2) {
       return [
         { id: "iron", name: "Iron Ballast", short: "4kg", mass: 4, color: "#7a8c99", shape: "cylinder", location: "A", slot: 0 },
