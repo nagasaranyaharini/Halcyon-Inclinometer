@@ -74,6 +74,16 @@
     swellAngleDeg: 0,
     playerTrimDeg: 0,
     measuredAngleDeg: 0,
+    // Two-node inclinometer equipment state
+    inclinometer: {
+      beamAngleDeg: 0,
+      beamAngularVel: 0,
+      trimBias: 0, // -1 (heavy left / Node A) to +1 (heavy right / Node B)
+      nodeABallast: 0.5,
+      nodeBBallast: 0.5,
+      equilibriumHold: 0, // 0..1 progress while held level
+      isBalanced: false,
+    },
     isLevel: false,
     keys: {
       left: false,
@@ -152,7 +162,28 @@
     state.transitionProgress = 0;
     state.cameraZoom = 0;
     state.playerTrimDeg = 0;
+    state.inclinometer.beamAngleDeg = 0;
+    state.inclinometer.beamAngularVel = 0;
+    state.inclinometer.trimBias = 0;
+    state.inclinometer.nodeABallast = 0.5;
+    state.inclinometer.nodeBBallast = 0.5;
+    state.inclinometer.equilibriumHold = 0;
+    state.inclinometer.isBalanced = false;
     announce("Tidepool Eddy Inclinometer main menu. Press Space to begin survey.");
+  };
+
+  /**
+   * Computes vertical wave offset (px) at normalized x (0..1) for the tidepool surface.
+   */
+  Halcyon.getWaveOffsetAt = function getWaveOffsetAt(normX) {
+    const preset = LEVEL_PRESETS[state.level] || LEVEL_PRESETS[1];
+    const t = state.elapsed;
+    const swellAmp = (state.settings.calmSwell ? 0.5 : 1) * preset.swellAmp;
+    return (
+      (Math.sin(normX * 9.5 + t * preset.waveSpeed) * 5.5 +
+        Math.cos(normX * 16 - t * preset.waveSpeed * 0.7) * 2.5) *
+      swellAmp
+    );
   };
 
   Halcyon.updateState = function updateState(dt) {
@@ -183,13 +214,45 @@
         );
       }
     } else if (state.mode === GAME_STATES.INTRO) {
-      const trimSpeed = 14;
-      if (state.keys.left) state.playerTrimDeg -= trimSpeed * dt;
-      if (state.keys.right) state.playerTrimDeg += trimSpeed * dt;
-      state.playerTrimDeg = Math.max(-25, Math.min(25, state.playerTrimDeg));
+      const trimRate = 1.35; // bias units per second
+      const inc = state.inclinometer;
+
+      if (state.keys.left) inc.trimBias -= trimRate * dt;
+      if (state.keys.right) inc.trimBias += trimRate * dt;
+      inc.trimBias = Math.max(-1, Math.min(1, inc.trimBias));
+
+      // Distribute ballast between Node A (left) and Node B (right)
+      inc.nodeABallast = 0.5 - inc.trimBias * 0.35;
+      inc.nodeBBallast = 0.5 + inc.trimBias * 0.35;
+
+      // Differential wave height between Node B (0.64) and Node A (0.36) drives buoyant torque
+      const waveLeft = Halcyon.getWaveOffsetAt(0.36);
+      const waveRight = Halcyon.getWaveOffsetAt(0.64);
+      const waveSlopeDeg = (waveRight - waveLeft) * 0.95 + state.swellAngleDeg * 0.65;
+
+      // Restoring torque from water slope + player ballast trim - angular damping
+      const springK = 14.0;
+      const damping = 5.2;
+      const targetAngle = waveSlopeDeg + inc.trimBias * 18.0;
+      const accel = (targetAngle - inc.beamAngleDeg) * springK - inc.beamAngularVel * damping;
+
+      inc.beamAngularVel += accel * dt;
+      inc.beamAngleDeg = Math.max(-32, Math.min(32, inc.beamAngleDeg + inc.beamAngularVel * dt));
+
+      inc.isBalanced = Math.abs(inc.beamAngleDeg) <= 1.5;
+      if (inc.isBalanced) {
+        inc.equilibriumHold = Math.min(1, inc.equilibriumHold + dt * 0.45);
+      } else {
+        inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.3);
+      }
+
+      state.playerTrimDeg = inc.trimBias * 18.0;
     }
 
-    state.measuredAngleDeg = state.swellAngleDeg + state.playerTrimDeg;
+    state.measuredAngleDeg =
+      state.mode === GAME_STATES.INTRO
+        ? state.inclinometer.beamAngleDeg
+        : state.swellAngleDeg + state.playerTrimDeg;
     state.isLevel = Math.abs(state.measuredAngleDeg) <= 1.5;
   };
 })(window);

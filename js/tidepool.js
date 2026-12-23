@@ -402,7 +402,6 @@
     drawSeabed(ctx, w, h, waterY);
     drawUnderwaterFloraAndFauna(ctx, w, h, waterY, t);
     drawWaterSurfaceAndEddy(ctx, w, h, waterY, state, preset, t);
-    drawSurveyBuoyInEddy(ctx, w, waterY, state, t);
     drawShelteredRocks(ctx, w, h, waterY);
 
     ctx.restore();
