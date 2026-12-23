@@ -20,9 +20,9 @@
       skyMid: "#295575",
       skyHorizon: "#e4b278",
       waterYRatio: 0.52,
-      waveSpeed: 1.3,
+      waveSpeed: 1.15,
       eddySpeed: 0.75,
-      swellAmp: 1.0,
+      swellAmp: 0.32,
     },
     2: {
       name: "Rising Flood",
@@ -30,9 +30,9 @@
       skyMid: "#346a8a",
       skyHorizon: "#d8c18b",
       waterYRatio: 0.48,
-      waveSpeed: 1.55,
+      waveSpeed: 1.45,
       eddySpeed: 0.95,
-      swellAmp: 1.2,
+      swellAmp: 0.55,
     },
     3: {
       name: "Eddy Surge",
@@ -40,9 +40,9 @@
       skyMid: "#25506d",
       skyHorizon: "#c9956b",
       waterYRatio: 0.5,
-      waveSpeed: 1.85,
+      waveSpeed: 1.75,
       eddySpeed: 1.3,
-      swellAmp: 1.45,
+      swellAmp: 0.8,
     },
     4: {
       name: "Golden Ebb",
@@ -52,7 +52,7 @@
       waterYRatio: 0.56,
       waveSpeed: 1.45,
       eddySpeed: 1.05,
-      swellAmp: 1.25,
+      swellAmp: 0.95,
     },
     5: {
       name: "Twilight Squall",
@@ -60,9 +60,9 @@
       skyMid: "#1e374f",
       skyHorizon: "#8f6965",
       waterYRatio: 0.49,
-      waveSpeed: 2.1,
+      waveSpeed: 2.0,
       eddySpeed: 1.55,
-      swellAmp: 1.75,
+      swellAmp: 1.2,
     },
   });
 
@@ -124,6 +124,8 @@
       currentSectionIndex: 0,
       routeCompleted: false,
       sectionFlashTimer: 0,
+      lastCompletedName: "",
+      levelElapsed: 0,
     };
   }
 
@@ -461,13 +463,17 @@
       inc.isBalanced = balanceEval.status === BALANCE_STATES.BALANCED;
 
       if (!sb.routeCompleted) {
+        sb.levelElapsed += dt;
         if (inc.balanceState === BALANCE_STATES.BALANCED) {
           inc.equilibriumHold = Math.min(1, inc.equilibriumHold + dt * 0.55);
           if (inc.equilibriumHold >= 1) {
             // Complete current switchback section and advance
-            if (activeSection) activeSection.completed = true;
+            if (activeSection) {
+              activeSection.completed = true;
+              sb.lastCompletedName = activeSection.name;
+            }
             inc.equilibriumHold = 0;
-            sb.sectionFlashTimer = 1.4;
+            sb.sectionFlashTimer = 1.6;
             Halcyon.playSectionCompleteChime();
 
             if (sb.currentSectionIndex < sb.sections.length - 1) {

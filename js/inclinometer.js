@@ -734,8 +734,8 @@
       ctx.textAlign = "center";
     }
 
-    // Bottom briefing & controls card
-    const cardW = Math.min(540, w * 0.88);
+    // Bottom briefing & directional guidance card
+    const cardW = Math.min(560, w * 0.9);
     const cardH = 66;
     const cardX = centerX - cardW / 2;
     const cardY = h - cardH - 18;
@@ -748,21 +748,98 @@
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = "#f7ebd2";
-    ctx.font = `500 14.5px Georgia, "Times New Roman", serif`;
-    ctx.fillText(
-      "Balance Node A and Node B against the Tidepool Eddy swell.",
-      centerX,
-      cardY + 23
-    );
+    let guidance = "Balance Node A and Node B to grade the active switchback section.";
+    if (sb && sb.routeCompleted) {
+      guidance = "All 3 switchback sections graded! Press SPACE to advance.";
+    } else if (inc.isBalanced) {
+      guidance = "Level! Hold steady until the equilibrium bar locks in.";
+    } else if (inc.tiltDirection === "left") {
+      guidance = "Tilted Left — drag weight or slide plumb-bob toward Node B (right).";
+    } else if (inc.tiltDirection === "right") {
+      guidance = "Tilted Right — drag weight or slide plumb-bob toward Node A (left).";
+    }
+
+    ctx.fillStyle = inc.isBalanced ? "#8de3b8" : "#f7ebd2";
+    ctx.font = `500 14px Georgia, "Times New Roman", serif`;
+    ctx.fillText(guidance, centerX, cardY + 23);
 
     ctx.fillStyle = "rgba(226, 194, 134, 0.9)";
     ctx.font = `500 11px "Courier New", monospace`;
     ctx.fillText(
-      "Drag Plumb-Bobs · Tab / 1-2 Select · A/D Slide · W/S Cord · ESC Menu",
+      "Drag Loads & Plumb-Bobs · Tab / 1-2 Select Bob · WASD / Arrows · ESC Menu",
       centerX,
       cardY + 46
     );
+
+    // Section Graded Toast
+    if (sb && sb.sectionFlashTimer > 0 && !sb.routeCompleted && sb.lastCompletedName) {
+      const toastAlpha = Math.min(1, sb.sectionFlashTimer);
+      ctx.save();
+      ctx.globalAlpha = alpha * toastAlpha;
+      const toastW = Math.min(340, w * 0.8);
+      const toastH = 34;
+      const toastX = centerX - toastW / 2;
+      const toastY = hudY + hudH + 62;
+      ctx.fillStyle = "rgba(12, 34, 42, 0.92)";
+      ctx.strokeStyle = "#8de3b8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(toastX, toastY, toastW, toastH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#8de3b8";
+      ctx.font = `700 11.5px "Courier New", monospace`;
+      ctx.fillText(`✓ GRADED: ${sb.lastCompletedName.toUpperCase()}`, centerX, toastY + 17);
+      ctx.restore();
+    }
+
+    // Level Complete Summary Overlay
+    if (sb && sb.routeCompleted) {
+      const winW = Math.min(420, w * 0.88);
+      const winH = 210;
+      const winX = centerX - winW / 2;
+      const winY = h * 0.5 - winH / 2;
+
+      ctx.fillStyle = "rgba(9, 21, 33, 0.92)";
+      ctx.strokeStyle = "#8de3b8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(winX, winY, winW, winH, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#8de3b8";
+      ctx.font = `700 12px "Courier New", monospace`;
+      ctx.fillText("COASTAL SWITCHBACK COMPLETE", centerX, winY + 26);
+
+      ctx.fillStyle = "#f7ebd2";
+      ctx.font = `600 22px Georgia, "Times New Roman", serif`;
+      ctx.fillText(`Level ${state.level}: ${preset.name}`, centerX, winY + 54);
+
+      ctx.font = `500 12px "Courier New", monospace`;
+      sb.sections.forEach((sec, idx) => {
+        ctx.fillStyle = "#8de3b8";
+        ctx.fillText(`✓ ${sec.name}`, centerX, winY + 90 + idx * 20);
+      });
+
+      ctx.fillStyle = "#e2c286";
+      ctx.font = `600 11.5px "Courier New", monospace`;
+      ctx.fillText(
+        `SURVEY TIME: ${sb.levelElapsed.toFixed(1)}s`,
+        centerX,
+        winY + 156
+      );
+
+      ctx.fillStyle = "#f7ebd2";
+      ctx.font = `700 12px "Courier New", monospace`;
+      const nextLbl = state.level >= 5 ? "PLAY AGAIN" : `LEVEL ${state.level + 1}`;
+      ctx.fillText(
+        `[ PRESS SPACE FOR ${nextLbl} · R FOR MENU ]`,
+        centerX,
+        winY + 184
+      );
+    }
 
     ctx.restore();
   }
