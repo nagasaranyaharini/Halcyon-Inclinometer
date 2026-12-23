@@ -80,6 +80,8 @@
     { platform: "A", slot: 0, label: "A-OUT", lever: -1.25 },
     { platform: "A", slot: 1, label: "A-MID", lever: -1.0 },
     { platform: "A", slot: 2, label: "A-IN", lever: -0.75 },
+    { platform: "C", slot: 0, label: "C-PORT", lever: -0.35 },
+    { platform: "C", slot: 1, label: "C-STBD", lever: 0.35 },
     { platform: "B", slot: 0, label: "B-IN", lever: 0.75 },
     { platform: "B", slot: 1, label: "B-MID", lever: 1.0 },
     { platform: "B", slot: 2, label: "B-OUT", lever: 1.25 },
@@ -189,12 +191,19 @@
     swellAngleDeg: 0,
     playerTrimDeg: 0,
     measuredAngleDeg: 0,
-    // Two-node inclinometer equipment state
+    // Multi-node interconnected inclinometer equipment state (Node A - Node C - Node B)
     inclinometer: {
       beamAngleDeg: 0,
       beamAngularVel: 0,
-      trimBias: 0, // -1 (heavy left / Node A) to +1 (heavy right / Node B)
+      leftArmDeg: 0,
+      leftArmVel: 0,
+      rightArmDeg: 0,
+      rightArmVel: 0,
+      portBalance: { status: BALANCE_STATES.BALANCED, label: "BALANCED", stabilityScore: 100 },
+      starboardBalance: { status: BALANCE_STATES.BALANCED, label: "BALANCED", stabilityScore: 100 },
+      trimBias: 0,
       nodeABallast: 0.5,
+      nodeCBallast: 0.5,
       nodeBBallast: 0.5,
       equilibriumHold: 0, // 0..1 progress while held level
       isBalanced: false,
@@ -213,6 +222,7 @@
       hoveredLoadId: null,
       draggingLoadId: null,
       nodeALoadKg: 4.0,
+      nodeCLoadKg: 0.0,
       nodeBLoadKg: 2.0,
       thermalValue: 0, // -1 (contraction) .. +1 (expansion)
       tempC: 18.0,
@@ -309,6 +319,12 @@
     state.level = clamped;
     state.inclinometer.beamAngleDeg = 0;
     state.inclinometer.beamAngularVel = 0;
+    state.inclinometer.leftArmDeg = 0;
+    state.inclinometer.leftArmVel = 0;
+    state.inclinometer.rightArmDeg = 0;
+    state.inclinometer.rightArmVel = 0;
+    state.inclinometer.portBalance = { status: BALANCE_STATES.BALANCED, label: "BALANCED", stabilityScore: 100 };
+    state.inclinometer.starboardBalance = { status: BALANCE_STATES.BALANCED, label: "BALANCED", stabilityScore: 100 };
     state.inclinometer.trimBias = 0;
     state.inclinometer.equilibriumHold = 0;
     state.inclinometer.isBalanced = false;
@@ -460,30 +476,36 @@
         selBob.dropLen = Math.max(24, Math.min(76, selBob.dropLen));
       }
 
-      // Compute net plumb-bob torque from positions along the beam (-0.88..+0.88)
-      const netBobMoment = inc.plumbBobs.reduce(
-        (sum, bob) => sum + bob.normPos * bob.mass * (0.85 + (bob.dropLen / 76) * 0.3),
-        0
-      );
-
-      // Compute strategic weight distribution from movable loads on Platforms A and B
+      // Compute strategic weight distribution from movable loads across Nodes A, C, and B
       let nodeAKg = 0;
+      let nodeCKg = 0;
       let nodeBKg = 0;
-      let loadMoment = 0;
+      let portLoadMoment = 0;
+      let stbdLoadMoment = 0;
 
       inc.loads.forEach((load) => {
-        if (load.location === "A" || load.location === "B") {
+        if (load.location === "A" || load.location === "C" || load.location === "B") {
           const slotDef = PLATFORM_SLOTS.find(
             (s) => s.platform === load.location && s.slot === load.slot
           );
-          const lever = slotDef ? slotDef.lever : load.location === "A" ? -1 : 1;
-          loadMoment += load.mass * lever;
-          if (load.location === "A") nodeAKg += load.mass;
-          else nodeBKg += load.mass;
+          const lever = slotDef ? slotDef.lever : 0;
+          if (load.location === "A") {
+            nodeAKg += load.mass;
+            portLoadMoment += load.mass * lever;
+          } else if (load.location === "B") {
+            nodeBKg += load.mass;
+            stbdLoadMoment += load.mass * lever;
+          } else {
+            nodeCKg += load.mass;
+            // Center Node C distributes coupling trim across both arms
+            portLoadMoment += load.mass * lever * 0.65;
+            stbdLoadMoment += load.mass * lever * 0.65;
+          }
         }
       });
 
       inc.nodeALoadKg = nodeAKg;
+      inc.nodeCLoadKg = nodeCKg;
       inc.nodeBLoadKg = nodeBKg;
 
       // Dynamic temperature system: alternates between expansion and contraction
@@ -507,18 +529,36 @@
       const thermalTorqueDeg = thermalWave * levelPreset.thermalIntensity;
       const leverExpansionFactor = 1.0 + thermalWave * 0.1;
 
-      const combinedMoment =
-        loadMoment * 0.24 * leverExpansionFactor + netBobMoment * 0.72;
-      inc.trimBias = Math.max(-1, Math.min(1, combinedMoment / 1.4));
+      // Independent plumb-bob moments for Port (normPos < 0) and Starboard (normPos >= 0)
+      let portBobMoment = 0;
+      let stbdBobMoment = 0;
+      inc.plumbBobs.forEach((bob) => {
+        const m = bob.normPos * bob.mass * (0.85 + (bob.dropLen / 76) * 0.3);
+        if (bob.normPos < 0) portBobMoment += m;
+        else stbdBobMoment += m;
+      });
 
-      // Distribute visual ballast between Node A (left) and Node B (right)
-      inc.nodeABallast = Math.max(0.15, Math.min(0.9, 0.5 - inc.trimBias * 0.35));
-      inc.nodeBBallast = Math.max(0.15, Math.min(0.9, 0.5 + inc.trimBias * 0.35));
+      const portBias = Math.max(
+        -1,
+        Math.min(1, (portLoadMoment * 0.24 * leverExpansionFactor + portBobMoment * 0.72) / 1.1)
+      );
+      const stbdBias = Math.max(
+        -1,
+        Math.min(1, (stbdLoadMoment * 0.24 * leverExpansionFactor + stbdBobMoment * 0.72) / 1.1)
+      );
+      inc.trimBias = Math.max(-1, Math.min(1, (portBias + stbdBias) * 0.5));
 
-      // Differential wave height between Node B (0.64) and Node A (0.36) drives buoyant torque
-      const waveLeft = Halcyon.getWaveOffsetAt(0.36);
-      const waveRight = Halcyon.getWaveOffsetAt(0.64);
-      const waveSlopeDeg = (waveRight - waveLeft) * 0.95 + state.swellAngleDeg * 0.65;
+      // Distribute visual ballast across Node A, Node C, and Node B
+      inc.nodeABallast = Math.max(0.15, Math.min(0.9, 0.5 - portBias * 0.35));
+      inc.nodeCBallast = Math.max(0.2, Math.min(0.9, 0.4 + nodeCKg * 0.08));
+      inc.nodeBBallast = Math.max(0.15, Math.min(0.9, 0.5 + stbdBias * 0.35));
+
+      // Differential wave heights across Node A (0.36), Node C (0.50), and Node B (0.64)
+      const waveA = Halcyon.getWaveOffsetAt(0.36);
+      const waveC = Halcyon.getWaveOffsetAt(0.5);
+      const waveB = Halcyon.getWaveOffsetAt(0.64);
+      const portWaveSlope = (waveC - waveA) * 1.1 + state.swellAngleDeg * 0.55;
+      const stbdWaveSlope = (waveB - waveC) * 1.1 + state.swellAngleDeg * 0.55;
 
       // Active switchback section terrain grade
       const sb = state.switchback;
@@ -530,26 +570,83 @@
         sb.sectionFlashTimer = Math.max(0, sb.sectionFlashTimer - dt);
       }
 
-      // Restoring torque from water slope + switchback grade + thermal drift + load/bob moment
+      // Interconnected arm physics with cross-node coupling at Center Node C
       const springK = 14.0;
       const damping = 5.2;
-      const targetAngle =
-        waveSlopeDeg + sectionGradeDeg + thermalTorqueDeg + inc.trimBias * 20.0;
-      const accel = (targetAngle - inc.beamAngleDeg) * springK - inc.beamAngularVel * damping;
+      const coupling = Math.max(0.12, 0.28 - nodeCKg * 0.025);
 
-      inc.beamAngularVel += accel * dt;
-      inc.beamAngleDeg = Math.max(-32, Math.min(32, inc.beamAngleDeg + inc.beamAngularVel * dt));
+      const targetLeft =
+        portWaveSlope +
+        sectionGradeDeg +
+        thermalTorqueDeg +
+        portBias * 20.0 +
+        inc.rightArmDeg * coupling;
+      const targetRight =
+        stbdWaveSlope +
+        sectionGradeDeg +
+        thermalTorqueDeg +
+        stbdBias * 20.0 +
+        inc.leftArmDeg * coupling;
 
-      const balanceEval = Halcyon.calculateBalanceState(
-        inc.beamAngleDeg,
-        inc.beamAngularVel,
+      const accelLeft =
+        (targetLeft - inc.leftArmDeg) * springK - inc.leftArmVel * damping;
+      const accelRight =
+        (targetRight - inc.rightArmDeg) * springK - inc.rightArmVel * damping;
+
+      inc.leftArmVel += accelLeft * dt;
+      inc.rightArmVel += accelRight * dt;
+      inc.leftArmDeg = Math.max(
+        -32,
+        Math.min(32, inc.leftArmDeg + inc.leftArmVel * dt)
+      );
+      inc.rightArmDeg = Math.max(
+        -32,
+        Math.min(32, inc.rightArmDeg + inc.rightArmVel * dt)
+      );
+
+      inc.beamAngleDeg = (inc.leftArmDeg + inc.rightArmDeg) * 0.5;
+      inc.beamAngularVel = (inc.leftArmVel + inc.rightArmVel) * 0.5;
+
+      // Independent balance calculations for Port (A-C) and Starboard (C-B)
+      inc.portBalance = Halcyon.calculateBalanceState(
+        inc.leftArmDeg,
+        inc.leftArmVel,
         state.level
       );
-      inc.balanceState = balanceEval.status;
-      inc.balanceLabel = balanceEval.label;
-      inc.tiltDirection = balanceEval.tiltDirection;
-      inc.stabilityScore = balanceEval.stabilityScore;
-      inc.isBalanced = balanceEval.status === BALANCE_STATES.BALANCED;
+      inc.starboardBalance = Halcyon.calculateBalanceState(
+        inc.rightArmDeg,
+        inc.rightArmVel,
+        state.level
+      );
+
+      // Coordinated multi-node system balance
+      if (
+        inc.portBalance.status === BALANCE_STATES.UNSTABLE ||
+        inc.starboardBalance.status === BALANCE_STATES.UNSTABLE
+      ) {
+        inc.balanceState = BALANCE_STATES.UNSTABLE;
+        inc.balanceLabel = "UNSTABLE";
+      } else if (
+        inc.portBalance.status === BALANCE_STATES.BALANCED &&
+        inc.starboardBalance.status === BALANCE_STATES.BALANCED
+      ) {
+        inc.balanceState = BALANCE_STATES.BALANCED;
+        inc.balanceLabel = "BALANCED";
+      } else {
+        inc.balanceState = BALANCE_STATES.SLIGHTLY_TILTED;
+        inc.balanceLabel = "SLIGHTLY TILTED";
+      }
+
+      inc.tiltDirection =
+        Math.abs(inc.beamAngleDeg) <= 0.6
+          ? "level"
+          : inc.beamAngleDeg < 0
+          ? "left"
+          : "right";
+      inc.stabilityScore = Math.round(
+        (inc.portBalance.stabilityScore + inc.starboardBalance.stabilityScore) * 0.5
+      );
+      inc.isBalanced = inc.balanceState === BALANCE_STATES.BALANCED;
 
       if (sb.outcome === "playing") {
         sb.levelElapsed += dt;

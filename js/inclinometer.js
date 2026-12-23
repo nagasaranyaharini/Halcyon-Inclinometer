@@ -137,14 +137,16 @@
     const centerY = h * preset.waterYRatio;
     const baseHalfSpan = Math.min(185, Math.max(115, w * 0.16));
     const halfSpan = baseHalfSpan * (inc.thermalScale || 1.0);
+    const leftArmRad = ((inc.leftArmDeg || 0) * Math.PI) / 180;
+    const rightArmRad = ((inc.rightArmDeg || 0) * Math.PI) / 180;
     const angleRad = (inc.beamAngleDeg * Math.PI) / 180;
 
-    const leftX = centerX - Math.cos(angleRad) * halfSpan;
-    const leftY = centerY - Math.sin(angleRad) * halfSpan;
-    const rightX = centerX + Math.cos(angleRad) * halfSpan;
-    const rightY = centerY + Math.sin(angleRad) * halfSpan;
+    const leftX = centerX - Math.cos(leftArmRad) * halfSpan;
+    const leftY = centerY - Math.sin(leftArmRad) * halfSpan;
+    const rightX = centerX + Math.cos(rightArmRad) * halfSpan;
+    const rightY = centerY + Math.sin(rightArmRad) * halfSpan;
 
-    // Platform A & B 3-slot coordinates perched above each node
+    // Platform A, C & B slot coordinates perched above each node
     const platOffsetY = -36;
     const slotSpacing = 24;
     const platformSlots = [];
@@ -161,6 +163,16 @@
         });
       }
     });
+
+    // Center Node C 2-slot platform
+    for (let s = 0; s < 2; s++) {
+      platformSlots.push({
+        location: "C",
+        slot: s,
+        x: centerX + (s === 0 ? -14 : 14),
+        y: centerY - 46,
+      });
+    }
 
     // Reserve Ballast Tray slots (centered above bottom card)
     const trayY = h - 114;
@@ -189,10 +201,12 @@
 
     const bobs = inc.plumbBobs.map((bob) => {
       const localX = bob.normPos * halfSpan;
-      const collarX = centerX + Math.cos(angleRad) * localX;
-      const collarY = centerY + Math.sin(angleRad) * localX;
+      const armRad = bob.normPos < 0 ? leftArmRad : rightArmRad;
+      const armVel = bob.normPos < 0 ? inc.leftArmVel || 0 : inc.rightArmVel || 0;
+      const collarX = centerX + Math.cos(armRad) * localX;
+      const collarY = centerY + Math.sin(armRad) * localX;
       // Plumb-bob hangs vertically under gravity (with slight damped lag)
-      const swayX = -inc.beamAngularVel * 0.15;
+      const swayX = -armVel * 0.15;
       const weightX = collarX + swayX;
       const weightY = collarY + bob.dropLen;
       return { bob, collarX, collarY, weightX, weightY };
@@ -203,6 +217,8 @@
       centerY,
       halfSpan,
       angleRad,
+      leftArmRad,
+      rightArmRad,
       leftX,
       leftY,
       rightX,
@@ -215,8 +231,9 @@
     };
   };
 
-  function drawNodePlatform(ctx, cx, cy, label, isDraggingLoad) {
-    const platW = 78;
+  function drawNodePlatform(ctx, cx, cy, label, isDraggingLoad, slotCount) {
+    const slots = slotCount || 3;
+    const platW = slots === 2 ? 54 : 78;
     const platH = 9;
 
     ctx.save();
@@ -226,10 +243,10 @@
     ctx.strokeStyle = "#b78c47";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-18, 0);
-    ctx.lineTo(-10, 14);
-    ctx.moveTo(18, 0);
-    ctx.lineTo(10, 14);
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(-8, 14);
+    ctx.moveTo(14, 0);
+    ctx.lineTo(8, 14);
     ctx.stroke();
 
     // Brass platform deck
@@ -245,9 +262,9 @@
     ctx.fill();
     ctx.stroke();
 
-    // 3 slot sockets
-    for (let s = 0; s < 3; s++) {
-      const sx = (s - 1) * 24;
+    // Slot sockets
+    for (let s = 0; s < slots; s++) {
+      const sx = slots === 2 ? (s === 0 ? -14 : 14) : (s - 1) * 24;
       ctx.fillStyle = isDraggingLoad
         ? "rgba(141, 227, 184, 0.35)"
         : "rgba(9, 21, 33, 0.72)";
@@ -428,43 +445,16 @@
     ctx.restore();
   }
 
-  function drawTwoNodeEquipment(ctx, w, h, state) {
-    const inc = state.inclinometer;
-    const t = state.elapsed;
-    const palette = getBalancePalette(inc.balanceState);
-    const geom = Halcyon.getInclinometerGeometry(w, h, state);
-    const {
-      centerX,
-      centerY,
-      halfSpan,
-      angleRad,
-      leftX,
-      leftY,
-      rightX,
-      rightY,
-      traySlots,
-      loads,
-      bobs,
-    } = geom;
-
-    ctx.save();
-
-    // Central anchor mast descending to the tidepool floor
-    ctx.strokeStyle = "rgba(200, 159, 88, 0.48)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(centerX, centerY);
-    ctx.lineTo(centerX, h * 0.87);
-    ctx.stroke();
-
-    // Articulated connecting brass beam
+  function drawArticulatedArm(ctx, centerX, centerY, halfSpan, armRad, armDeg, dir, inc, palette) {
     ctx.save();
     ctx.translate(centerX, centerY);
-    ctx.rotate(angleRad);
+    ctx.rotate(armRad);
 
-    // Truss shadow & main brass bar
+    const xStart = dir < 0 ? -halfSpan : 0;
+    const width = halfSpan;
+
     ctx.fillStyle = "#7c5e2c";
-    ctx.fillRect(-halfSpan, -5, halfSpan * 2, 10);
+    ctx.fillRect(xStart, -5, width, 10);
 
     const beamGrad = ctx.createLinearGradient(0, -6, 0, 6);
     if (inc.thermalPhase === "expansion") {
@@ -481,68 +471,121 @@
       beamGrad.addColorStop(1, "#7c5e2c");
     }
     ctx.fillStyle = beamGrad;
-    ctx.fillRect(-halfSpan, -4, halfSpan * 2, 8);
+    ctx.fillRect(xStart, -4, width, 8);
 
-    // Rivets along beam
+    // Rivets along arm
     ctx.fillStyle = "#f7ebd2";
-    for (let rx = -halfSpan + 24; rx <= halfSpan - 24; rx += 32) {
+    for (let rx = xStart + 24; rx <= xStart + width - 20; rx += 32) {
       ctx.beginPath();
       ctx.arc(rx, 0, 1.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Central Spirit-Level Vial
-    const vialW = 68;
-    const vialH = 16;
+    // Independent Spirit-Level Vial per arm
+    const vialX = dir < 0 ? -halfSpan * 0.5 : halfSpan * 0.5;
+    const vialW = 46;
+    const vialH = 13;
     ctx.fillStyle = "rgba(10, 26, 38, 0.9)";
     ctx.strokeStyle = "#e2c286";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.roundRect(-vialW / 2, -vialH / 2 - 14, vialW, vialH, 8);
+    ctx.roundRect(vialX - vialW / 2, -vialH / 2 - 13, vialW, vialH, 6);
     ctx.fill();
     ctx.stroke();
 
-    // Center hairlines on spirit vial
-    ctx.strokeStyle = "rgba(247, 235, 210, 0.65)";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(-7, -vialH / 2 - 14);
-    ctx.lineTo(-7, vialH / 2 - 14);
-    ctx.moveTo(7, -vialH / 2 - 14);
-    ctx.lineTo(7, vialH / 2 - 14);
-    ctx.stroke();
-
-    // Animated air bubble inside vial (shifts toward high side)
-    const bubbleOffset = Math.max(-22, Math.min(22, -inc.beamAngleDeg * 1.1));
+    const bubbleOffset = Math.max(-14, Math.min(14, -armDeg * 0.85));
     ctx.fillStyle = palette.accent;
     ctx.beginPath();
-    ctx.ellipse(bubbleOffset, -14, 7.5, 4.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(vialX + bubbleOffset, -13, 5.5, 3.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Central fulcrum gimbal
+    ctx.restore();
+  }
+
+  function drawTwoNodeEquipment(ctx, w, h, state) {
+    const inc = state.inclinometer;
+    const t = state.elapsed;
+    const palette = getBalancePalette(inc.balanceState);
+    const portPalette = getBalancePalette(
+      (inc.portBalance && inc.portBalance.status) || inc.balanceState
+    );
+    const stbdPalette = getBalancePalette(
+      (inc.starboardBalance && inc.starboardBalance.status) || inc.balanceState
+    );
+    const geom = Halcyon.getInclinometerGeometry(w, h, state);
+    const {
+      centerX,
+      centerY,
+      halfSpan,
+      leftArmRad,
+      rightArmRad,
+      leftX,
+      leftY,
+      rightX,
+      rightY,
+      traySlots,
+      loads,
+      bobs,
+    } = geom;
+
+    ctx.save();
+
+    // Central anchor mast descending from Node C to the tidepool floor
+    ctx.strokeStyle = "rgba(200, 159, 88, 0.48)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY);
+    ctx.lineTo(centerX, h * 0.87);
+    ctx.stroke();
+
+    // Interconnected Port (A-C) and Starboard (C-B) articulated arms
+    drawArticulatedArm(
+      ctx,
+      centerX,
+      centerY,
+      halfSpan,
+      leftArmRad,
+      inc.leftArmDeg || 0,
+      -1,
+      inc,
+      portPalette
+    );
+    drawArticulatedArm(
+      ctx,
+      centerX,
+      centerY,
+      halfSpan,
+      rightArmRad,
+      inc.rightArmDeg || 0,
+      1,
+      inc,
+      stbdPalette
+    );
+
+    // Render Node A (Port), Node C (Center), and Node B (Starboard)
+    drawNodeChamber(ctx, leftX, leftY, inc.nodeABallast, "NODE A", portPalette, t);
+    drawNodeChamber(ctx, centerX, centerY + 14, inc.nodeCBallast || 0.5, "NODE C", palette, t + 0.7);
+    drawNodeChamber(ctx, rightX, rightY, inc.nodeBBallast, "NODE B", stbdPalette, t + 1.4);
+
+    // Central Node C gimbal hub
     ctx.fillStyle = "#162c3d";
     ctx.strokeStyle = "#e6c788";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(0, 0, 11, 0, Math.PI * 2);
+    ctx.arc(centerX, centerY, 11, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = palette.accent;
     ctx.beginPath();
-    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.arc(centerX, centerY, 4, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.restore();
-
-    // Render Node A (Left) and Node B (Right)
-    drawNodeChamber(ctx, leftX, leftY, inc.nodeABallast, "NODE A", palette, t);
-    drawNodeChamber(ctx, rightX, rightY, inc.nodeBBallast, "NODE B", palette, t + 1.4);
-
-    // Render Node A & Node B Weighing Platforms
+    // Render Platforms A, C, and B
     const isDraggingLoad = Boolean(inc.draggingLoadId);
-    drawNodePlatform(ctx, leftX, leftY - 36, "A", isDraggingLoad);
-    drawNodePlatform(ctx, rightX, rightY - 36, "B", isDraggingLoad);
+    drawNodePlatform(ctx, leftX, leftY - 36, "A", isDraggingLoad, 3);
+    drawNodePlatform(ctx, centerX, centerY - 46, "C", isDraggingLoad, 2);
+    drawNodePlatform(ctx, rightX, rightY - 36, "B", isDraggingLoad, 3);
 
     // Render Reserve Ballast Tray & Movable Loads
     drawLoadTray(ctx, w, h, traySlots, isDraggingLoad);
@@ -625,11 +668,27 @@
     ctx.fill();
     ctx.stroke();
 
-    // Node A & Node B load weight readouts
-    ctx.font = `600 11px "Courier New", monospace`;
-    ctx.fillStyle = "rgba(244, 235, 217, 0.85)";
-    ctx.fillText(`NODE A: ${inc.nodeALoadKg.toFixed(0)} kg`, hudX + 70, hudY + 24);
-    ctx.fillText(`NODE B: ${inc.nodeBLoadKg.toFixed(0)} kg`, hudX + hudW - 70, hudY + 24);
+    // Node A, Node C & Node B load weight + independent arm readouts
+    const portCol = getBalancePalette(
+      (inc.portBalance && inc.portBalance.status) || inc.balanceState
+    ).accent;
+    const stbdCol = getBalancePalette(
+      (inc.starboardBalance && inc.starboardBalance.status) || inc.balanceState
+    ).accent;
+
+    ctx.font = `600 10.5px "Courier New", monospace`;
+    ctx.fillStyle = portCol;
+    ctx.fillText(
+      `A:${inc.nodeALoadKg.toFixed(0)}kg (${(inc.leftArmDeg || 0).toFixed(1)}°)`,
+      hudX + 74,
+      hudY + 24
+    );
+    ctx.fillStyle = stbdCol;
+    ctx.fillText(
+      `B:${inc.nodeBLoadKg.toFixed(0)}kg (${(inc.rightArmDeg || 0).toFixed(1)}°)`,
+      hudX + hudW - 74,
+      hudY + 24
+    );
 
     // Center Inclination Readout
     const angleText = `${inc.beamAngleDeg >= 0 ? "+" : ""}${inc.beamAngleDeg.toFixed(1)}°`;
