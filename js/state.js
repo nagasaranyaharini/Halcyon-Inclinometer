@@ -65,12 +65,14 @@
       skyMid: "#614c63",
       skyHorizon: "#efa96e",
       waterYRatio: 0.56,
-      waveSpeed: 1.45,
-      eddySpeed: 1.05,
-      swellAmp: 0.95,
-      thermalRate: 0.38,
-      thermalIntensity: 4.5,
-      eddyStrength: 3.8,
+      waveSpeed: 1.55,
+      eddySpeed: 1.15,
+      swellAmp: 0.88,
+      thermalRate: 0.42,
+      thermalIntensity: 4.2,
+      eddyStrength: 3.4,
+      eddyDriftMult: 1.65,
+      holdRate: 0.42,
     },
     5: {
       name: "Twilight Squall",
@@ -99,7 +101,16 @@
   ]);
 
   function createInitialLoads(level) {
-    if (level >= 3) {
+    if (level >= 4) {
+      return [
+        { id: "iron", name: "Iron Ballast", short: "4kg", mass: 4, color: "#7a8c99", shape: "cylinder", location: "A", slot: 0 },
+        { id: "stone", name: "Basalt Core", short: "3kg", mass: 3, color: "#687882", shape: "stone", location: "C", slot: 0 },
+        { id: "copper", name: "Copper Core", short: "2kg", mass: 2, color: "#c97a57", shape: "cylinder", location: "C", slot: 1 },
+        { id: "brass", name: "Brass Weight", short: "2kg", mass: 2, color: "#d8b470", shape: "weight", location: "B", slot: 0 },
+        { id: "buoy", name: "Cedar Float", short: "1kg", mass: 1, color: "#c28c59", shape: "float", location: "tray", slot: 0 },
+      ];
+    }
+    if (level === 3) {
       return [
         { id: "iron", name: "Iron Ballast", short: "4kg", mass: 4, color: "#7a8c99", shape: "cylinder", location: "A", slot: 0 },
         { id: "stone", name: "Basalt Core", short: "3kg", mass: 3, color: "#687882", shape: "stone", location: "B", slot: 2 },
@@ -379,10 +390,18 @@
     state.switchback = createSwitchbackState(clamped);
     const preset = LEVEL_PRESETS[clamped] || LEVEL_PRESETS[1];
     const driftMult = preset.eddyDriftMult || 1.0;
-    state.moonEddies = [
-      { id: 0, normX: 0.3, speed: 0.045 * driftMult, radius: 0.13, polarity: 1, phase: 0 },
-      { id: 1, normX: 0.7, speed: -0.036 * driftMult, radius: 0.12, polarity: -1, phase: 1.8 },
-    ];
+    if (clamped >= 4) {
+      state.moonEddies = [
+        { id: 0, normX: 0.24, speed: 0.048 * driftMult, radius: 0.12, polarity: 1, phase: 0 },
+        { id: 1, normX: 0.5, speed: -0.04 * driftMult, radius: 0.11, polarity: -1, phase: 1.5 },
+        { id: 2, normX: 0.76, speed: 0.035 * driftMult, radius: 0.12, polarity: 1, phase: 3.1 },
+      ];
+    } else {
+      state.moonEddies = [
+        { id: 0, normX: 0.3, speed: 0.045 * driftMult, radius: 0.13, polarity: 1, phase: 0 },
+        { id: 1, normX: 0.7, speed: -0.036 * driftMult, radius: 0.12, polarity: -1, phase: 1.8 },
+      ];
+    }
     announce(`Level ${clamped} of 5: ${preset.name}. Grade the coastal switchback route.`);
   };
 

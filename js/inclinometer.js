@@ -882,8 +882,10 @@
       guidance = "Level! Hold steady until the equilibrium bar locks in.";
     } else if (state.level === 2 && sb && sb.levelElapsed < 6.0) {
       guidance = "Rising Flood: Use Platform C to dampen eddies & counter thermal drift.";
-    } else if (state.level >= 3 && sb && sb.levelElapsed < 6.0) {
+    } else if (state.level === 3 && sb && sb.levelElapsed < 6.0) {
       guidance = "Eddy Surge: Coordinate all 5 loads across Platforms A, C & B for steep hairpins.";
+    } else if (state.level >= 4 && sb && sb.levelElapsed < 6.0) {
+      guidance = "Golden Ebb: 3 moon-tide eddies & rapid thermal shifts — coordinate all 3 platforms.";
     } else if (inc.tiltDirection === "left") {
       guidance = "Tilted Left — drag weight or slide plumb-bob toward Node B (right).";
     } else if (inc.tiltDirection === "right") {
