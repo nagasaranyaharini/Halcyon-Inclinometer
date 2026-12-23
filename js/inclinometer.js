@@ -884,8 +884,10 @@
       guidance = "Rising Flood: Use Platform C to dampen eddies & counter thermal drift.";
     } else if (state.level === 3 && sb && sb.levelElapsed < 6.0) {
       guidance = "Eddy Surge: Coordinate all 5 loads across Platforms A, C & B for steep hairpins.";
-    } else if (state.level >= 4 && sb && sb.levelElapsed < 6.0) {
+    } else if (state.level === 4 && sb && sb.levelElapsed < 6.0) {
       guidance = "Golden Ebb: 3 moon-tide eddies & rapid thermal shifts — coordinate all 3 platforms.";
+    } else if (state.level >= 5 && sb && sb.levelElapsed < 6.0) {
+      guidance = "Twilight Squall: Master 3 fast eddies, rapid thermal shifts & ±13° summit grades!";
     } else if (inc.tiltDirection === "left") {
       guidance = "Tilted Left — drag weight or slide plumb-bob toward Node B (right).";
     } else if (inc.tiltDirection === "right") {
@@ -944,7 +946,13 @@
 
       ctx.fillStyle = "#8de3b8";
       ctx.font = `700 11.5px "Courier New", monospace`;
-      ctx.fillText("COASTAL SWITCHBACK COMPLETE", centerX, winY + 24);
+      ctx.fillText(
+        state.level >= 5
+          ? "ALL 5 COASTAL STATIONS GRADED · CAMPAIGN COMPLETE"
+          : "COASTAL SWITCHBACK COMPLETE",
+        centerX,
+        winY + 24
+      );
 
       ctx.fillStyle = "#f7ebd2";
       ctx.font = `600 22px Georgia, "Times New Roman", serif`;
@@ -982,6 +990,8 @@
       ctx.font = `600 11px "Courier New", monospace`;
       if (state.level < 5) {
         ctx.fillText(`LEVEL ${state.level + 1} UNLOCKED`, centerX, winY + 224);
+      } else {
+        ctx.fillText("MASTER OF THE TIDEPOOL EDDY", centerX, winY + 224);
       }
 
       ctx.fillStyle = "#f7ebd2";
