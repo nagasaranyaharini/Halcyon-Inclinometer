@@ -9,6 +9,14 @@
     return x - Math.floor(x);
   }
 
+  const PEBBLES = Array.from({ length: 18 }, (_, i) => ({
+    xRatio: 0.14 + seeded(i + 200) * 0.72,
+    yRatio: 0.87 + seeded(i + 240) * 0.1,
+    rx: 6 + seeded(i + 280) * 12,
+    rot: seeded(i + 300) * 0.4 - 0.2,
+    dark: i % 2 === 0,
+  }));
+
   const MOTES = Array.from({ length: 28 }, (_, i) => ({
     x: seeded(i + 1),
     y: 0.56 + seeded(i + 41) * 0.36,
@@ -104,16 +112,15 @@
     ctx.fill();
 
     // Smooth river/tidepool pebbles on the floor
-    for (let i = 0; i < 18; i++) {
-      const px = (0.14 + seeded(i + 200) * 0.72) * w;
-      const py = (0.87 + seeded(i + 240) * 0.1) * h;
-      const rx = 6 + seeded(i + 280) * 12;
-      const ry = rx * 0.45;
-      ctx.fillStyle = i % 2 === 0 ? "rgba(21, 35, 42, 0.75)" : "rgba(56, 79, 82, 0.55)";
+    PEBBLES.forEach((p) => {
+      const px = p.xRatio * w;
+      const py = p.yRatio * h;
+      const ry = p.rx * 0.45;
+      ctx.fillStyle = p.dark ? "rgba(21, 35, 42, 0.75)" : "rgba(56, 79, 82, 0.55)";
       ctx.beginPath();
-      ctx.ellipse(px, py, rx, ry, seeded(i + 300) * 0.4 - 0.2, 0, Math.PI * 2);
+      ctx.ellipse(px, py, p.rx, ry, p.rot, 0, Math.PI * 2);
       ctx.fill();
-    }
+    });
   }
 
   function drawUnderwaterFloraAndFauna(ctx, w, h, waterY, t) {

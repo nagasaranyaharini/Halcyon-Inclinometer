@@ -30,6 +30,7 @@
   function hitTestLoad(x, y) {
     if (
       Halcyon.state.mode !== Halcyon.GAME_STATES.INTRO ||
+      (Halcyon.state.switchback && Halcyon.state.switchback.outcome !== "playing") ||
       !Halcyon.getInclinometerGeometry
     ) {
       return null;
@@ -83,6 +84,7 @@
   function hitTestPlumbBob(x, y) {
     if (
       Halcyon.state.mode !== Halcyon.GAME_STATES.INTRO ||
+      (Halcyon.state.switchback && Halcyon.state.switchback.outcome !== "playing") ||
       !Halcyon.getInclinometerGeometry
     ) {
       return -1;
@@ -124,7 +126,7 @@
       Halcyon.audio.unlockAndStartMusic();
     }
 
-    if (e.code === "KeyM" && !Halcyon.menu.isModalOpen()) {
+    if (e.code === "KeyM" && (!Halcyon.menu || !Halcyon.menu.isModalOpen())) {
       e.preventDefault();
       if (Halcyon.audio) {
         Halcyon.audio.toggleMuteAll();

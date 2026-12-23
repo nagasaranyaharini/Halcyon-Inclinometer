@@ -615,7 +615,7 @@
       const thermalTorqueDeg = thermalWave * levelPreset.thermalIntensity;
       const leverExpansionFactor = 1.0 + thermalWave * 0.1;
 
-      // Independent plumb-bob moments for Port (normPos < 0) and Starboard (normPos >= 0)
+      // Independent plumb-bob moments + combined rig moment
       let portBobMoment = 0;
       let stbdBobMoment = 0;
       inc.plumbBobs.forEach((bob) => {
@@ -624,20 +624,22 @@
         else stbdBobMoment += m;
       });
 
-      const portBias = Math.max(
-        -1,
-        Math.min(1, (portLoadMoment * 0.24 * leverExpansionFactor + portBobMoment * 0.72) / 1.1)
-      );
-      const stbdBias = Math.max(
-        -1,
-        Math.min(1, (stbdLoadMoment * 0.24 * leverExpansionFactor + stbdBobMoment * 0.72) / 1.1)
-      );
-      inc.trimBias = Math.max(-1, Math.min(1, (portBias + stbdBias) * 0.5));
+      const netLoadMoment = portLoadMoment + stbdLoadMoment;
+      const netBobMoment = portBobMoment + stbdBobMoment;
+      const combinedMoment =
+        netLoadMoment * 0.24 * leverExpansionFactor + netBobMoment * 0.72;
+      inc.trimBias = Math.max(-1, Math.min(1, combinedMoment / 1.4));
+
+      // Local arm flex bias from asymmetric node loading & plumb-bob positions
+      const portLocalFlex =
+        (portLoadMoment * 0.06 + portBobMoment * 0.18) * leverExpansionFactor;
+      const stbdLocalFlex =
+        (stbdLoadMoment * 0.06 + stbdBobMoment * 0.18) * leverExpansionFactor;
 
       // Distribute visual ballast across Node A, Node C, and Node B
-      inc.nodeABallast = Math.max(0.15, Math.min(0.9, 0.5 - portBias * 0.35));
+      inc.nodeABallast = Math.max(0.15, Math.min(0.9, 0.5 - inc.trimBias * 0.35));
       inc.nodeCBallast = Math.max(0.2, Math.min(0.9, 0.4 + nodeCKg * 0.08));
-      inc.nodeBBallast = Math.max(0.15, Math.min(0.9, 0.5 + stbdBias * 0.35));
+      inc.nodeBBallast = Math.max(0.15, Math.min(0.9, 0.5 + inc.trimBias * 0.35));
 
       // Update moving moon-tide eddies drifting across the tidepool
       state.moonEddies.forEach((eddy) => {
@@ -697,13 +699,15 @@
         portWaveSlope +
         sectionGradeDeg +
         thermalTorqueDeg +
-        portBias * 20.0 +
+        inc.trimBias * 20.0 +
+        portLocalFlex * 3.0 +
         inc.rightArmDeg * coupling;
       const targetRight =
         stbdWaveSlope +
         sectionGradeDeg +
         thermalTorqueDeg +
-        stbdBias * 20.0 +
+        inc.trimBias * 20.0 +
+        stbdLocalFlex * 3.0 +
         inc.leftArmDeg * coupling;
 
       const accelLeft =
