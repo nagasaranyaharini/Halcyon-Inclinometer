@@ -90,6 +90,17 @@ body {
   justify-content: center;
   margin-bottom: 10px;
   filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.45));
+  animation: crestFloat 4.8s ease-in-out infinite;
+}
+
+@keyframes crestFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
 }
 
 .menu-eyebrow {
@@ -283,6 +294,18 @@ body {
   background: rgba(10, 24, 38, 0.92);
   border: 1px solid rgba(226, 194, 134, 0.52);
   box-shadow: 0 24px 64px rgba(2, 8, 14, 0.78);
+  animation: modalEnter 0.22s ease-out;
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
 .modal-header {
