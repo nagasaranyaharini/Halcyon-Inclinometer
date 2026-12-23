@@ -84,11 +84,55 @@
     ];
   }
 
+  const SWITCHBACK_ROUTES = Object.freeze({
+    1: [
+      { name: "Lower Cove Approach", gradeDeg: -5.5 },
+      { name: "Basalt Turn", gradeDeg: 6.5 },
+      { name: "Shelf Overlook", gradeDeg: -8.0 },
+    ],
+    2: [
+      { name: "Tidewall Ramp", gradeDeg: 7.0 },
+      { name: "Floodgate Bend", gradeDeg: -9.5 },
+      { name: "Upper Ledge", gradeDeg: 8.5 },
+    ],
+    3: [
+      { name: "Eddy Traverse", gradeDeg: -10.0 },
+      { name: "Hairpin Crest", gradeDeg: 11.0 },
+      { name: "Channel Point", gradeDeg: -7.5 },
+    ],
+    4: [
+      { name: "Ebb Terrace", gradeDeg: 9.5 },
+      { name: "Granite Switch", gradeDeg: -11.5 },
+      { name: "Beacon Ridge", gradeDeg: 10.5 },
+    ],
+    5: [
+      { name: "Squall Ascent", gradeDeg: -12.0 },
+      { name: "Gale Hairpin", gradeDeg: 13.0 },
+      { name: "Cape Summit", gradeDeg: -11.0 },
+    ],
+  });
+
+  function createSwitchbackState(level) {
+    const route = SWITCHBACK_ROUTES[level] || SWITCHBACK_ROUTES[1];
+    return {
+      sections: route.map((sec, idx) => ({
+        index: idx,
+        name: sec.name,
+        gradeDeg: sec.gradeDeg,
+        completed: false,
+      })),
+      currentSectionIndex: 0,
+      routeCompleted: false,
+      sectionFlashTimer: 0,
+    };
+  }
+
   const Halcyon = (global.Halcyon = global.Halcyon || {});
   Halcyon.GAME_STATES = GAME_STATES;
   Halcyon.BALANCE_STATES = BALANCE_STATES;
   Halcyon.LEVEL_PRESETS = LEVEL_PRESETS;
   Halcyon.PLATFORM_SLOTS = PLATFORM_SLOTS;
+  Halcyon.SWITCHBACK_ROUTES = SWITCHBACK_ROUTES;
 
   const state = {
     mode: GAME_STATES.TITLE,
@@ -126,6 +170,7 @@
       nodeALoadKg: 4.0,
       nodeBLoadKg: 2.0,
     },
+    switchback: createSwitchbackState(1),
     isLevel: false,
     keys: {
       left: false,
@@ -183,6 +228,10 @@
     playTone([660], 0.08, 0.025);
   };
 
+  Halcyon.playSectionCompleteChime = function playSectionCompleteChime() {
+    playTone([587.33, 739.99, 880.0], 0.65, 0.055);
+  };
+
   function announce(text) {
     const el = document.getElementById("sr-status");
     if (el) {
@@ -201,32 +250,44 @@
     return true;
   };
 
-  Halcyon.returnToTitle = function returnToTitle() {
-    state.mode = GAME_STATES.TITLE;
-    state.transitionProgress = 0;
-    state.cameraZoom = 0;
-    state.playerTrimDeg = 0;
+  Halcyon.loadLevel = function loadLevel(levelNum) {
+    const clamped = Math.max(1, Math.min(5, levelNum));
+    state.level = clamped;
     state.inclinometer.beamAngleDeg = 0;
     state.inclinometer.beamAngularVel = 0;
     state.inclinometer.trimBias = 0;
-    state.inclinometer.nodeABallast = 0.5;
-    state.inclinometer.nodeBBallast = 0.5;
     state.inclinometer.equilibriumHold = 0;
     state.inclinometer.isBalanced = false;
     state.inclinometer.balanceState = BALANCE_STATES.BALANCED;
     state.inclinometer.balanceLabel = "BALANCED";
     state.inclinometer.tiltDirection = "level";
     state.inclinometer.stabilityScore = 100;
+    state.inclinometer.loads = createInitialLoads();
+    state.inclinometer.hoveredLoadId = null;
+    state.inclinometer.draggingLoadId = null;
+    state.switchback = createSwitchbackState(clamped);
+    const preset = LEVEL_PRESETS[clamped] || LEVEL_PRESETS[1];
+    announce(`Level ${clamped} of 5: ${preset.name}. Grade the coastal switchback route.`);
+  };
+
+  Halcyon.advanceToNextLevel = function advanceToNextLevel() {
+    const next = state.level >= 5 ? 1 : state.level + 1;
+    Halcyon.loadLevel(next);
+    Halcyon.playStartChime();
+  };
+
+  Halcyon.returnToTitle = function returnToTitle() {
+    state.mode = GAME_STATES.TITLE;
+    state.transitionProgress = 0;
+    state.cameraZoom = 0;
+    state.playerTrimDeg = 0;
+    Halcyon.loadLevel(1);
     state.inclinometer.plumbBobs[0].normPos = -0.45;
     state.inclinometer.plumbBobs[0].dropLen = 46;
     state.inclinometer.plumbBobs[1].normPos = 0.45;
     state.inclinometer.plumbBobs[1].dropLen = 46;
     state.inclinometer.selectedBobIndex = 0;
     state.inclinometer.hoveredBobIndex = -1;
-    state.inclinometer.draggingBobIndex = -1;
-    state.inclinometer.loads = createInitialLoads();
-    state.inclinometer.hoveredLoadId = null;
-    state.inclinometer.draggingLoadId = null;
     announce("Tidepool Eddy Inclinometer main menu. Press Space to begin survey.");
   };
 
@@ -369,10 +430,20 @@
       const waveRight = Halcyon.getWaveOffsetAt(0.64);
       const waveSlopeDeg = (waveRight - waveLeft) * 0.95 + state.swellAngleDeg * 0.65;
 
-      // Restoring torque from water slope + plumb-bob moment - angular damping
+      // Active switchback section terrain grade
+      const sb = state.switchback;
+      const activeSection = sb.sections[sb.currentSectionIndex];
+      const sectionGradeDeg =
+        !sb.routeCompleted && activeSection ? activeSection.gradeDeg : 0;
+
+      if (sb.sectionFlashTimer > 0) {
+        sb.sectionFlashTimer = Math.max(0, sb.sectionFlashTimer - dt);
+      }
+
+      // Restoring torque from water slope + switchback grade + load/plumb-bob moment
       const springK = 14.0;
       const damping = 5.2;
-      const targetAngle = waveSlopeDeg + inc.trimBias * 20.0;
+      const targetAngle = waveSlopeDeg + sectionGradeDeg + inc.trimBias * 20.0;
       const accel = (targetAngle - inc.beamAngleDeg) * springK - inc.beamAngularVel * damping;
 
       inc.beamAngularVel += accel * dt;
@@ -389,12 +460,30 @@
       inc.stabilityScore = balanceEval.stabilityScore;
       inc.isBalanced = balanceEval.status === BALANCE_STATES.BALANCED;
 
-      if (inc.balanceState === BALANCE_STATES.BALANCED) {
-        inc.equilibriumHold = Math.min(1, inc.equilibriumHold + dt * 0.45);
-      } else if (inc.balanceState === BALANCE_STATES.SLIGHTLY_TILTED) {
-        inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.12);
-      } else {
-        inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.45);
+      if (!sb.routeCompleted) {
+        if (inc.balanceState === BALANCE_STATES.BALANCED) {
+          inc.equilibriumHold = Math.min(1, inc.equilibriumHold + dt * 0.55);
+          if (inc.equilibriumHold >= 1) {
+            // Complete current switchback section and advance
+            if (activeSection) activeSection.completed = true;
+            inc.equilibriumHold = 0;
+            sb.sectionFlashTimer = 1.4;
+            Halcyon.playSectionCompleteChime();
+
+            if (sb.currentSectionIndex < sb.sections.length - 1) {
+              sb.currentSectionIndex += 1;
+              const nextSec = sb.sections[sb.currentSectionIndex];
+              announce(`Section graded! Next: ${nextSec.name}.`);
+            } else {
+              sb.routeCompleted = true;
+              announce(`Level ${state.level} coastal switchback route complete! Press Space for next level.`);
+            }
+          }
+        } else if (inc.balanceState === BALANCE_STATES.SLIGHTLY_TILTED) {
+          inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.12);
+        } else {
+          inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.45);
+        }
       }
 
       state.playerTrimDeg = inc.trimBias * 20.0;

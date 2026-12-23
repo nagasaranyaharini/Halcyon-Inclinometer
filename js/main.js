@@ -133,6 +133,16 @@
     }
 
     if (Halcyon.state.mode === Halcyon.GAME_STATES.INTRO) {
+      if (
+        (e.code === "Space" || e.code === "Enter") &&
+        Halcyon.state.switchback &&
+        Halcyon.state.switchback.routeCompleted
+      ) {
+        e.preventDefault();
+        Halcyon.advanceToNextLevel();
+        return;
+      }
+
       const inc = Halcyon.state.inclinometer;
       if (e.code === "Tab") {
         e.preventDefault();

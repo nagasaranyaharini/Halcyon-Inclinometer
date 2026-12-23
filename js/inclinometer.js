@@ -625,7 +625,7 @@
     ctx.font = `700 22px "Courier New", monospace`;
     ctx.fillText(angleText, centerX, hudY + 26);
 
-    // Equilibrium Stability Bar
+    // Equilibrium Stability Bar (Section Grading Progress)
     const barW = hudW - 48;
     const barH = 8;
     const barX = hudX + 24;
@@ -650,6 +650,89 @@
       centerX,
       hudY + 69
     );
+
+    // Coastal Switchback Route Progress Panel (top-left or centered below HUD)
+    const sb = state.switchback;
+    if (sb && sb.sections) {
+      const routeW = Math.min(440, w * 0.9);
+      const routeH = 44;
+      const routeX = centerX - routeW / 2;
+      const routeY = hudY + hudH + 10;
+
+      ctx.fillStyle = "rgba(9, 21, 33, 0.72)";
+      ctx.strokeStyle =
+        sb.sectionFlashTimer > 0
+          ? "#8de3b8"
+          : "rgba(226, 194, 134, 0.38)";
+      ctx.lineWidth = sb.sectionFlashTimer > 0 ? 1.8 : 1;
+      ctx.beginPath();
+      ctx.roundRect(routeX, routeY, routeW, routeH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Draw switchback zigzag nodes & segments on left side of route bar
+      const startX = routeX + 26;
+      const stepX = 34;
+      const baseY = routeY + 22;
+      const zigOffsets = [6, -6, 6];
+
+      ctx.strokeStyle = "rgba(226, 194, 134, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      sb.sections.forEach((sec, idx) => {
+        const sx = startX + idx * stepX;
+        const sy = baseY + (zigOffsets[idx] || 0);
+        if (idx === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+
+      sb.sections.forEach((sec, idx) => {
+        const sx = startX + idx * stepX;
+        const sy = baseY + (zigOffsets[idx] || 0);
+        const isCurrent = !sb.routeCompleted && idx === sb.currentSectionIndex;
+
+        ctx.fillStyle = sec.completed
+          ? "#8de3b8"
+          : isCurrent
+          ? "#f2c17d"
+          : "rgba(244, 235, 217, 0.3)";
+        ctx.beginPath();
+        ctx.arc(sx, sy, isCurrent ? 5.5 : 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Active Switchback Section Label & Target Grade
+      const activeSec = sb.sections[sb.currentSectionIndex];
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      if (sb.routeCompleted) {
+        ctx.fillStyle = "#8de3b8";
+        ctx.font = `700 11.5px "Courier New", monospace`;
+        ctx.fillText(
+          `ROUTE GRADED (3/3) · PRESS SPACE FOR LEVEL ${state.level >= 5 ? 1 : state.level + 1}`,
+          routeX + 124,
+          routeY + routeH / 2
+        );
+      } else if (activeSec) {
+        const gradeSign = activeSec.gradeDeg >= 0 ? "+" : "";
+        ctx.fillStyle = "#f7ebd2";
+        ctx.font = `600 11px "Courier New", monospace`;
+        ctx.fillText(
+          `SEC ${sb.currentSectionIndex + 1}/3: ${activeSec.name.toUpperCase()}`,
+          routeX + 124,
+          routeY + 15
+        );
+        ctx.fillStyle = "#e2c286";
+        ctx.font = `600 10.5px "Courier New", monospace`;
+        ctx.fillText(
+          `TERRAIN GRADE: ${gradeSign}${activeSec.gradeDeg.toFixed(1)}°  ·  HOLD BALANCED TO GRADE`,
+          routeX + 124,
+          routeY + 31
+        );
+      }
+      ctx.textAlign = "center";
+    }
 
     // Bottom briefing & controls card
     const cardW = Math.min(540, w * 0.88);
