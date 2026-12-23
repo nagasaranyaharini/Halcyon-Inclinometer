@@ -67,6 +67,20 @@
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
+
+    // Subtle crescent moon in the upper-right coastal sky
+    const moonX = w * 0.84;
+    const moonY = h * 0.14;
+    ctx.save();
+    ctx.fillStyle = "rgba(245, 238, 214, 0.82)";
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.beginPath();
+    ctx.arc(moonX + 6, moonY - 3, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawSeabed(ctx, w, h, waterY) {
@@ -271,6 +285,42 @@
     ctx.restore();
   }
 
+  function drawMoonTideEddies(ctx, w, h, waterY, state, t) {
+    const eddies = state.moonEddies;
+    if (!eddies || eddies.length === 0) return;
+
+    ctx.save();
+    eddies.forEach((eddy) => {
+      const ex = eddy.normX * w;
+      const ey = waterY + (h - waterY) * 0.22;
+      const radiusPx = eddy.radius * w * 0.55;
+      const isUpwell = eddy.polarity > 0;
+      const baseColor = isUpwell ? "155, 240, 224" : "116, 184, 224";
+
+      // Soft vertical lunar-tide column beneath the surface
+      const colGrad = ctx.createRadialGradient(ex, ey, 4, ex, ey + 24, radiusPx);
+      colGrad.addColorStop(0, `rgba(${baseColor}, 0.28)`);
+      colGrad.addColorStop(1, `rgba(${baseColor}, 0)`);
+      ctx.fillStyle = colGrad;
+      ctx.beginPath();
+      ctx.ellipse(ex, ey + 18, radiusPx, 48, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Concentric swirling moon-tide rings
+      for (let r = 0; r < 3; r++) {
+        const rx = 18 + r * 15 + Math.sin(t * 2 + r + eddy.phase) * 3;
+        const ry = rx * 0.28;
+        const spin = t * 1.8 * eddy.polarity + r * 1.1 + eddy.phase;
+        ctx.strokeStyle = `rgba(${baseColor}, ${0.52 - r * 0.13})`;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, rx, ry, 0, spin, spin + Math.PI * 1.3);
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+  }
+
   function drawSurveyBuoyInEddy(ctx, w, waterY, state, t) {
     const buoyX = w * 0.5;
     const ripple =
@@ -402,6 +452,7 @@
     drawSeabed(ctx, w, h, waterY);
     drawUnderwaterFloraAndFauna(ctx, w, h, waterY, t);
     drawWaterSurfaceAndEddy(ctx, w, h, waterY, state, preset, t);
+    drawMoonTideEddies(ctx, w, h, waterY, state, t);
     drawShelteredRocks(ctx, w, h, waterY);
 
     ctx.restore();

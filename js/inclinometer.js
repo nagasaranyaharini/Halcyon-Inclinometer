@@ -789,7 +789,8 @@
           routeY + routeH / 2
         );
       } else if (activeSec) {
-        const gradeSign = activeSec.gradeDeg >= 0 ? "+" : "";
+        const effGrade = activeSec.gradeDeg + (state.eddyGradeShiftDeg || 0) * 0.45;
+        const gradeSign = effGrade >= 0 ? "+" : "";
         ctx.fillStyle = "#f7ebd2";
         ctx.font = `600 11px "Courier New", monospace`;
         ctx.fillText(
@@ -798,9 +799,9 @@
           routeY + 15
         );
         ctx.fillStyle = "#e2c286";
-        ctx.font = `600 10.5px "Courier New", monospace`;
+        ctx.font = `600 10px "Courier New", monospace`;
         ctx.fillText(
-          `TERRAIN GRADE: ${gradeSign}${activeSec.gradeDeg.toFixed(1)}°  ·  HOLD BALANCED TO GRADE`,
+          `GRADE ${gradeSign}${effGrade.toFixed(1)}° · ☾ ${state.eddyAdvisory || "DRIFTING"}`,
           routeX + 124,
           routeY + 31
         );

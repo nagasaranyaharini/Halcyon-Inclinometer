@@ -25,6 +25,7 @@
       swellAmp: 0.32,
       thermalRate: 0.22,
       thermalIntensity: 1.5,
+      eddyStrength: 1.6,
     },
     2: {
       name: "Rising Flood",
@@ -37,6 +38,7 @@
       swellAmp: 0.55,
       thermalRate: 0.28,
       thermalIntensity: 2.5,
+      eddyStrength: 2.4,
     },
     3: {
       name: "Eddy Surge",
@@ -49,6 +51,7 @@
       swellAmp: 0.8,
       thermalRate: 0.34,
       thermalIntensity: 3.5,
+      eddyStrength: 3.2,
     },
     4: {
       name: "Golden Ebb",
@@ -61,6 +64,7 @@
       swellAmp: 0.95,
       thermalRate: 0.38,
       thermalIntensity: 4.5,
+      eddyStrength: 3.8,
     },
     5: {
       name: "Twilight Squall",
@@ -73,6 +77,7 @@
       swellAmp: 1.2,
       thermalRate: 0.44,
       thermalIntensity: 5.5,
+      eddyStrength: 4.5,
     },
   });
 
@@ -231,6 +236,12 @@
       thermalScale: 1.0,
     },
     switchback: createSwitchbackState(1),
+    moonEddies: [
+      { id: 0, normX: 0.3, speed: 0.045, radius: 0.13, polarity: 1, phase: 0 },
+      { id: 1, normX: 0.7, speed: -0.036, radius: 0.12, polarity: -1, phase: 1.8 },
+    ],
+    eddyAdvisory: "DRIFTING",
+    eddyGradeShiftDeg: 0,
     isLevel: false,
     keys: {
       left: false,
@@ -419,6 +430,23 @@
   };
 
   /**
+   * Returns localized moon-tide eddy vertical force (in degrees-equivalent) at normX.
+   */
+  Halcyon.getEddyForceAt = function getEddyForceAt(normX) {
+    const preset = LEVEL_PRESETS[state.level] || LEVEL_PRESETS[1];
+    const strength = preset.eddyStrength || 1.6;
+    let force = 0;
+    state.moonEddies.forEach((eddy) => {
+      const dist = Math.abs(normX - eddy.normX);
+      if (dist < eddy.radius) {
+        const falloff = Math.cos((dist / eddy.radius) * (Math.PI * 0.5));
+        force += falloff * eddy.polarity * strength;
+      }
+    });
+    return force;
+  };
+
+  /**
    * Computes vertical wave offset (px) at normalized x (0..1) for the tidepool surface.
    */
   Halcyon.getWaveOffsetAt = function getWaveOffsetAt(normX) {
@@ -553,18 +581,50 @@
       inc.nodeCBallast = Math.max(0.2, Math.min(0.9, 0.4 + nodeCKg * 0.08));
       inc.nodeBBallast = Math.max(0.15, Math.min(0.9, 0.5 + stbdBias * 0.35));
 
+      // Update moving moon-tide eddies drifting across the tidepool
+      state.moonEddies.forEach((eddy) => {
+        eddy.normX += eddy.speed * dt;
+        if (eddy.normX > 0.8) {
+          eddy.normX = 0.8;
+          eddy.speed = -Math.abs(eddy.speed);
+        } else if (eddy.normX < 0.2) {
+          eddy.normX = 0.2;
+          eddy.speed = Math.abs(eddy.speed);
+        }
+      });
+
+      const eddyForceA = Halcyon.getEddyForceAt(0.36);
+      const eddyForceC = Halcyon.getEddyForceAt(0.5);
+      const eddyForceB = Halcyon.getEddyForceAt(0.64);
+      const eddyShift = (eddyForceB - eddyForceA) * 0.65 + eddyForceC * 0.35;
+      state.eddyGradeShiftDeg = eddyShift;
+
+      if (Math.abs(eddyForceA) > Math.abs(eddyForceB) && Math.abs(eddyForceA) > 0.4) {
+        state.eddyAdvisory = eddyForceA > 0 ? "PORT SURGE" : "PORT VORTEX";
+      } else if (Math.abs(eddyForceB) > 0.4) {
+        state.eddyAdvisory = eddyForceB > 0 ? "STBD SURGE" : "STBD VORTEX";
+      } else if (Math.abs(eddyForceC) > 0.4) {
+        state.eddyAdvisory = "CENTER EDDY";
+      } else {
+        state.eddyAdvisory = "DRIFTING";
+      }
+
       // Differential wave heights across Node A (0.36), Node C (0.50), and Node B (0.64)
       const waveA = Halcyon.getWaveOffsetAt(0.36);
       const waveC = Halcyon.getWaveOffsetAt(0.5);
       const waveB = Halcyon.getWaveOffsetAt(0.64);
-      const portWaveSlope = (waveC - waveA) * 1.1 + state.swellAngleDeg * 0.55;
-      const stbdWaveSlope = (waveB - waveC) * 1.1 + state.swellAngleDeg * 0.55;
+      const portWaveSlope =
+        (waveC - waveA) * 1.1 + state.swellAngleDeg * 0.55 - eddyForceA * 0.7;
+      const stbdWaveSlope =
+        (waveB - waveC) * 1.1 + state.swellAngleDeg * 0.55 + eddyForceB * 0.7;
 
-      // Active switchback section terrain grade
+      // Active switchback section terrain grade + dynamic moon-tide eddy shift
       const sb = state.switchback;
       const activeSection = sb.sections[sb.currentSectionIndex];
       const sectionGradeDeg =
-        !sb.routeCompleted && activeSection ? activeSection.gradeDeg : 0;
+        !sb.routeCompleted && activeSection
+          ? activeSection.gradeDeg + eddyShift * 0.45
+          : 0;
 
       if (sb.sectionFlashTimer > 0) {
         sb.sectionFlashTimer = Math.max(0, sb.sectionFlashTimer - dt);
