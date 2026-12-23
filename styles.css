@@ -195,6 +195,56 @@ body {
   background: rgba(9, 21, 33, 0.55);
 }
 
+.level-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: rgba(13, 32, 48, 0.52);
+  border: 1px solid rgba(226, 194, 134, 0.2);
+}
+
+.level-strip-label {
+  font-family: "Courier New", monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--brass);
+}
+
+.level-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.level-pill {
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 34px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(226, 194, 134, 0.35);
+  background: rgba(9, 21, 33, 0.78);
+  color: var(--ivory);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.level-pill.is-selected {
+  border-color: var(--seafoam);
+  color: var(--seafoam);
+  background: rgba(24, 60, 72, 0.85);
+}
+
+.level-pill:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
 .menu-footer {
   display: flex;
   align-items: center;

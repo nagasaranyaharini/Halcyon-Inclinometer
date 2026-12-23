@@ -126,7 +126,39 @@
       sectionFlashTimer: 0,
       lastCompletedName: "",
       levelElapsed: 0,
+      outcome: "playing", // "playing" | "won" | "lost"
+      loseReason: "",
+      instabilityMeter: 0, // 0..1; reaches 1 => lost
+      score: 0,
+      stabilitySum: 0,
+      stabilitySamples: 0,
+      avgStability: 100,
+      stars: 0,
+      perfGrade: "A",
+      perfTitle: "MASTER SURVEYOR",
     };
+  }
+
+  const STORAGE_KEY = "tidepool_eddy_progress_v1";
+
+  function loadUnlockedLevel() {
+    try {
+      const raw = global.localStorage && global.localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? parseInt(raw, 10) : 1;
+      return Number.isFinite(parsed) ? Math.max(1, Math.min(5, parsed)) : 1;
+    } catch (_) {
+      return 1;
+    }
+  }
+
+  function saveUnlockedLevel(lvl) {
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(STORAGE_KEY, String(lvl));
+      }
+    } catch (_) {
+      // Ignore storage restrictions
+    }
   }
 
   const Halcyon = (global.Halcyon = global.Halcyon || {});
@@ -139,6 +171,7 @@
   const state = {
     mode: GAME_STATES.TITLE,
     level: 1,
+    unlockedLevel: loadUnlockedLevel(),
     elapsed: 0,
     transitionProgress: 0,
     transitionDuration: 0.85,
@@ -234,6 +267,10 @@
     playTone([587.33, 739.99, 880.0], 0.65, 0.055);
   };
 
+  Halcyon.playLoseTone = function playLoseTone() {
+    playTone([261.63, 220.0, 174.61], 0.6, 0.055);
+  };
+
   function announce(text) {
     const el = document.getElementById("sr-status");
     if (el) {
@@ -253,7 +290,7 @@
   };
 
   Halcyon.loadLevel = function loadLevel(levelNum) {
-    const clamped = Math.max(1, Math.min(5, levelNum));
+    const clamped = Math.max(1, Math.min(state.unlockedLevel || 1, levelNum));
     state.level = clamped;
     state.inclinometer.beamAngleDeg = 0;
     state.inclinometer.beamAngularVel = 0;
@@ -264,6 +301,13 @@
     state.inclinometer.balanceLabel = "BALANCED";
     state.inclinometer.tiltDirection = "level";
     state.inclinometer.stabilityScore = 100;
+    state.inclinometer.plumbBobs[0].normPos = -0.45;
+    state.inclinometer.plumbBobs[0].dropLen = 46;
+    state.inclinometer.plumbBobs[1].normPos = 0.45;
+    state.inclinometer.plumbBobs[1].dropLen = 46;
+    state.inclinometer.selectedBobIndex = 0;
+    state.inclinometer.hoveredBobIndex = -1;
+    state.inclinometer.draggingBobIndex = -1;
     state.inclinometer.loads = createInitialLoads();
     state.inclinometer.hoveredLoadId = null;
     state.inclinometer.draggingLoadId = null;
@@ -272,10 +316,17 @@
     announce(`Level ${clamped} of 5: ${preset.name}. Grade the coastal switchback route.`);
   };
 
+  Halcyon.restartLevel = function restartLevel() {
+    Halcyon.loadLevel(state.level);
+    Halcyon.playMenuTick();
+  };
+
   Halcyon.advanceToNextLevel = function advanceToNextLevel() {
     const next = state.level >= 5 ? 1 : state.level + 1;
-    Halcyon.loadLevel(next);
-    Halcyon.playStartChime();
+    if (next <= state.unlockedLevel) {
+      Halcyon.loadLevel(next);
+      Halcyon.playStartChime();
+    }
   };
 
   Halcyon.returnToTitle = function returnToTitle() {
@@ -462,17 +513,22 @@
       inc.stabilityScore = balanceEval.stabilityScore;
       inc.isBalanced = balanceEval.status === BALANCE_STATES.BALANCED;
 
-      if (!sb.routeCompleted) {
+      if (sb.outcome === "playing") {
         sb.levelElapsed += dt;
+        sb.stabilitySum += inc.stabilityScore;
+        sb.stabilitySamples += 1;
+        sb.avgStability = Math.round(sb.stabilitySum / sb.stabilitySamples);
+
         if (inc.balanceState === BALANCE_STATES.BALANCED) {
+          sb.instabilityMeter = Math.max(0, sb.instabilityMeter - dt * 0.18);
           inc.equilibriumHold = Math.min(1, inc.equilibriumHold + dt * 0.55);
           if (inc.equilibriumHold >= 1) {
-            // Complete current switchback section and advance
             if (activeSection) {
               activeSection.completed = true;
               sb.lastCompletedName = activeSection.name;
             }
             inc.equilibriumHold = 0;
+            sb.score += 300;
             sb.sectionFlashTimer = 1.6;
             Halcyon.playSectionCompleteChime();
 
@@ -482,13 +538,50 @@
               announce(`Section graded! Next: ${nextSec.name}.`);
             } else {
               sb.routeCompleted = true;
-              announce(`Level ${state.level} coastal switchback route complete! Press Space for next level.`);
+              sb.outcome = "won";
+
+              // Compute final score & performance evaluation
+              const timeBonus = Math.max(0, Math.round((75 - sb.levelElapsed) * 6));
+              const stabilityBonus = sb.avgStability * 5;
+              sb.score += timeBonus + stabilityBonus;
+
+              if (sb.score >= 1450) {
+                sb.stars = 3;
+                sb.perfGrade = "S";
+                sb.perfTitle = "MASTER SURVEYOR";
+              } else if (sb.score >= 1150) {
+                sb.stars = 2;
+                sb.perfGrade = "A";
+                sb.perfTitle = "CERTIFIED SURVEYOR";
+              } else {
+                sb.stars = 1;
+                sb.perfGrade = "B";
+                sb.perfTitle = "FIELD QUALIFIED";
+              }
+
+              // Unlock next level
+              if (state.level < 5 && state.unlockedLevel <= state.level) {
+                state.unlockedLevel = state.level + 1;
+                saveUnlockedLevel(state.unlockedLevel);
+              }
+
+              announce(
+                `Level ${state.level} complete! Score ${sb.score}, Grade ${sb.perfGrade}. Press Space for next level.`
+              );
             }
           }
         } else if (inc.balanceState === BALANCE_STATES.SLIGHTLY_TILTED) {
+          sb.instabilityMeter = Math.max(0, sb.instabilityMeter - dt * 0.04);
           inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.12);
         } else {
+          sb.instabilityMeter = Math.min(1, sb.instabilityMeter + dt * 0.14);
           inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.45);
+          if (sb.instabilityMeter >= 1) {
+            sb.outcome = "lost";
+            sb.loseReason = "PROLONGED INSTABILITY · RIG CAPSIZED";
+            Halcyon.playLoseTone();
+            announce("Survey failed due to prolonged instability. Press Space or R to restart.");
+          }
         }
       }
 

@@ -571,8 +571,8 @@
 
     const centerX = w * 0.5;
 
-    // Top status pill
-    const pillW = Math.min(380, w * 0.84);
+    // Top status pill (Level + Score)
+    const pillW = Math.min(440, w * 0.9);
     const pillH = 32;
     const pillX = centerX - pillW / 2;
     const pillY = 20;
@@ -588,12 +588,13 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#e8c88a";
-    ctx.font = `600 12.5px "Courier New", monospace`;
+    ctx.font = `600 12px "Courier New", monospace`;
     const preset = (Halcyon.LEVEL_PRESETS && Halcyon.LEVEL_PRESETS[state.level]) || {
       name: "Morning Calm",
     };
+    const scoreVal = state.switchback ? state.switchback.score : 0;
     ctx.fillText(
-      `LEVEL ${state.level}/5 · ${preset.name.toUpperCase()}`,
+      `LEVEL ${state.level}/5 · ${preset.name.toUpperCase()}  |  SCORE ${scoreVal}`,
       centerX,
       pillY + pillH / 2
     );
@@ -645,8 +646,11 @@
       inc.tiltDirection === "level" ? "" : ` (${inc.tiltDirection.toUpperCase()})`;
     ctx.fillStyle = palette.accent;
     ctx.font = `600 10.5px "Courier New", monospace`;
+    const sbState = state.switchback;
+    const instPct = sbState ? Math.round(sbState.instabilityMeter * 100) : 0;
+    const instTag = instPct > 5 ? `  ·  RISK ${instPct}%` : "";
     ctx.fillText(
-      `${palette.statusText}${tiltDirTag}  ·  STABILITY ${inc.stabilityScore}%`,
+      `${palette.statusText}${tiltDirTag}  ·  STABILITY ${inc.stabilityScore}%${instTag}`,
       centerX,
       hudY + 69
     );
@@ -766,7 +770,7 @@
     ctx.fillStyle = "rgba(226, 194, 134, 0.9)";
     ctx.font = `500 11px "Courier New", monospace`;
     ctx.fillText(
-      "Drag Loads & Plumb-Bobs · Tab / 1-2 Select Bob · WASD / Arrows · ESC Menu",
+      "Drag Loads & Plumb-Bobs · Tab / 1-2 Bob · WASD / Arrows · R Restart · ESC Menu",
       centerX,
       cardY + 46
     );
@@ -794,14 +798,14 @@
       ctx.restore();
     }
 
-    // Level Complete Summary Overlay
-    if (sb && sb.routeCompleted) {
-      const winW = Math.min(420, w * 0.88);
-      const winH = 210;
+    // Level Complete & Performance Evaluation Overlay (WIN)
+    if (sb && sb.outcome === "won") {
+      const winW = Math.min(440, w * 0.9);
+      const winH = 268;
       const winX = centerX - winW / 2;
       const winY = h * 0.5 - winH / 2;
 
-      ctx.fillStyle = "rgba(9, 21, 33, 0.92)";
+      ctx.fillStyle = "rgba(9, 21, 33, 0.94)";
       ctx.strokeStyle = "#8de3b8";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -810,34 +814,99 @@
       ctx.stroke();
 
       ctx.fillStyle = "#8de3b8";
-      ctx.font = `700 12px "Courier New", monospace`;
-      ctx.fillText("COASTAL SWITCHBACK COMPLETE", centerX, winY + 26);
+      ctx.font = `700 11.5px "Courier New", monospace`;
+      ctx.fillText("COASTAL SWITCHBACK COMPLETE", centerX, winY + 24);
 
       ctx.fillStyle = "#f7ebd2";
       ctx.font = `600 22px Georgia, "Times New Roman", serif`;
-      ctx.fillText(`Level ${state.level}: ${preset.name}`, centerX, winY + 54);
+      ctx.fillText(`Level ${state.level}: ${preset.name}`, centerX, winY + 52);
 
-      ctx.font = `500 12px "Courier New", monospace`;
+      // Star rating & performance evaluation badge
+      const starStr = "★".repeat(sb.stars) + "☆".repeat(3 - sb.stars);
+      ctx.fillStyle = "#f5dfb0";
+      ctx.font = `700 20px Georgia, serif`;
+      ctx.fillText(starStr, centerX, winY + 84);
+
+      ctx.fillStyle = "#8de3b8";
+      ctx.font = `700 12px "Courier New", monospace`;
+      ctx.fillText(
+        `GRADE ${sb.perfGrade} · ${sb.perfTitle}`,
+        centerX,
+        winY + 108
+      );
+
+      ctx.font = `500 11.5px "Courier New", monospace`;
       sb.sections.forEach((sec, idx) => {
-        ctx.fillStyle = "#8de3b8";
-        ctx.fillText(`✓ ${sec.name}`, centerX, winY + 90 + idx * 20);
+        ctx.fillStyle = "rgba(141, 227, 184, 0.9)";
+        ctx.fillText(`✓ ${sec.name}`, centerX, winY + 134 + idx * 18);
       });
 
       ctx.fillStyle = "#e2c286";
-      ctx.font = `600 11.5px "Courier New", monospace`;
+      ctx.font = `700 12px "Courier New", monospace`;
       ctx.fillText(
-        `SURVEY TIME: ${sb.levelElapsed.toFixed(1)}s`,
+        `SCORE: ${sb.score}  ·  AVG STABILITY: ${sb.avgStability}%  ·  TIME: ${sb.levelElapsed.toFixed(1)}s`,
         centerX,
-        winY + 156
+        winY + 202
       );
+
+      ctx.fillStyle = "#8de3b8";
+      ctx.font = `600 11px "Courier New", monospace`;
+      if (state.level < 5) {
+        ctx.fillText(`LEVEL ${state.level + 1} UNLOCKED`, centerX, winY + 224);
+      }
 
       ctx.fillStyle = "#f7ebd2";
       ctx.font = `700 12px "Courier New", monospace`;
       const nextLbl = state.level >= 5 ? "PLAY AGAIN" : `LEVEL ${state.level + 1}`;
       ctx.fillText(
-        `[ PRESS SPACE FOR ${nextLbl} · R FOR MENU ]`,
+        `[ SPACE: ${nextLbl}  ·  R: RESTART  ·  ESC: MENU ]`,
         centerX,
-        winY + 184
+        winY + 246
+      );
+    }
+
+    // Survey Failed Overlay (LOSE)
+    if (sb && sb.outcome === "lost") {
+      const loseW = Math.min(420, w * 0.88);
+      const loseH = 196;
+      const loseX = centerX - loseW / 2;
+      const loseY = h * 0.5 - loseH / 2;
+
+      ctx.fillStyle = "rgba(22, 12, 16, 0.94)";
+      ctx.strokeStyle = "#e87461";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(loseX, loseY, loseW, loseH, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e87461";
+      ctx.font = `700 12px "Courier New", monospace`;
+      ctx.fillText("SURVEY FAILED", centerX, loseY + 28);
+
+      ctx.fillStyle = "#f7ebd2";
+      ctx.font = `600 21px Georgia, "Times New Roman", serif`;
+      ctx.fillText("Inclinometer Rig Capsized", centerX, loseY + 60);
+
+      ctx.fillStyle = "rgba(242, 193, 125, 0.9)";
+      ctx.font = `600 11.5px "Courier New", monospace`;
+      ctx.fillText(sb.loseReason, centerX, loseY + 92);
+
+      const gradedCount = sb.sections.filter((s) => s.completed).length;
+      ctx.fillStyle = "rgba(244, 235, 217, 0.8)";
+      ctx.font = `500 11.5px "Courier New", monospace`;
+      ctx.fillText(
+        `SECTIONS GRADED: ${gradedCount}/3  ·  SCORE: ${sb.score}`,
+        centerX,
+        loseY + 124
+      );
+
+      ctx.fillStyle = "#f7ebd2";
+      ctx.font = `700 12px "Courier New", monospace`;
+      ctx.fillText(
+        "[ PRESS SPACE OR R TO RESTART  ·  ESC: MENU ]",
+        centerX,
+        loseY + 162
       );
     }
 

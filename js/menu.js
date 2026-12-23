@@ -10,8 +10,34 @@
   const modalBody = document.getElementById("modal-body");
   const modalCloseBtn = document.getElementById("modal-close");
   const menuButtons = Array.from(document.querySelectorAll(".menu-btn"));
+  const levelPillsEl = document.getElementById("level-pills");
 
   let activeIndex = 0;
+
+  function renderLevelPills() {
+    if (!levelPillsEl) return;
+    const unlocked = Halcyon.state.unlockedLevel || 1;
+    const current = Halcyon.state.level || 1;
+    levelPillsEl.innerHTML = "";
+
+    for (let lvl = 1; lvl <= 5; lvl++) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `level-pill${lvl === current ? " is-selected" : ""}`;
+      btn.disabled = lvl > unlocked;
+      btn.textContent = lvl > unlocked ? `🔒${lvl}` : `L${lvl}`;
+      btn.title =
+        lvl > unlocked
+          ? `Complete Level ${lvl - 1} to unlock`
+          : `Start Level ${lvl}`;
+      btn.addEventListener("click", () => {
+        Halcyon.loadLevel(lvl);
+        renderLevelPills();
+        triggerAction("start");
+      });
+      levelPillsEl.appendChild(btn);
+    }
+  }
 
   function setActiveIndex(index, playSound) {
     const count = menuButtons.length;
@@ -130,6 +156,9 @@
     const showMenu = Halcyon.state.mode === Halcyon.GAME_STATES.TITLE;
     menuEl.classList.toggle("is-visible", showMenu);
     menuEl.setAttribute("aria-hidden", String(!showMenu));
+    if (showMenu) {
+      renderLevelPills();
+    }
   }
 
   menuButtons.forEach((btn, idx) => {

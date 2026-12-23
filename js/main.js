@@ -124,7 +124,7 @@
     }
 
     if (
-      (e.code === "KeyR" || e.code === "Escape") &&
+      e.code === "Escape" &&
       Halcyon.state.mode === Halcyon.GAME_STATES.INTRO
     ) {
       Halcyon.returnToTitle();
@@ -132,15 +132,27 @@
       return;
     }
 
+    if (
+      e.code === "KeyR" &&
+      Halcyon.state.mode === Halcyon.GAME_STATES.INTRO
+    ) {
+      Halcyon.restartLevel();
+      return;
+    }
+
     if (Halcyon.state.mode === Halcyon.GAME_STATES.INTRO) {
-      if (
-        (e.code === "Space" || e.code === "Enter") &&
-        Halcyon.state.switchback &&
-        Halcyon.state.switchback.routeCompleted
-      ) {
-        e.preventDefault();
-        Halcyon.advanceToNextLevel();
-        return;
+      const sb = Halcyon.state.switchback;
+      if ((e.code === "Space" || e.code === "Enter") && sb) {
+        if (sb.outcome === "won") {
+          e.preventDefault();
+          Halcyon.advanceToNextLevel();
+          return;
+        }
+        if (sb.outcome === "lost") {
+          e.preventDefault();
+          Halcyon.restartLevel();
+          return;
+        }
       }
 
       const inc = Halcyon.state.inclinometer;
