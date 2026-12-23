@@ -20,16 +20,16 @@
   }
 
   function handleKeyDown(e) {
-    if (e.code === "Space" || e.key === " ") {
-      e.preventDefault();
-      if (Halcyon.state.mode === Halcyon.GAME_STATES.TITLE) {
-        Halcyon.transitionToIntro();
-      }
+    if (Halcyon.menu && Halcyon.menu.handleKeyDown(e)) {
       return;
     }
 
-    if (e.code === "KeyR" && Halcyon.state.mode === Halcyon.GAME_STATES.INTRO) {
+    if (
+      (e.code === "KeyR" || e.code === "Escape") &&
+      Halcyon.state.mode === Halcyon.GAME_STATES.INTRO
+    ) {
       Halcyon.returnToTitle();
+      if (Halcyon.menu) Halcyon.menu.syncMenuVisibility();
       return;
     }
 
@@ -53,6 +53,10 @@
     lastTime = now;
 
     Halcyon.updateState(dt);
+    if (Halcyon.menu) {
+      Halcyon.menu.syncMenuVisibility();
+    }
+
     ctx.clearRect(0, 0, viewWidth, viewHeight);
     Halcyon.renderCoastalScene(ctx, viewWidth, viewHeight, Halcyon.state);
     Halcyon.renderUI(ctx, viewWidth, viewHeight, Halcyon.state);
@@ -65,12 +69,8 @@
   global.addEventListener("keydown", handleKeyDown);
   global.addEventListener("keyup", handleKeyUp);
 
-  // Allow clicking/tapping on the title screen as an accessible fallback.
   canvas.addEventListener("pointerdown", () => {
     canvas.focus();
-    if (Halcyon.state.mode === Halcyon.GAME_STATES.TITLE) {
-      Halcyon.transitionToIntro();
-    }
   });
 
   canvas.focus();
