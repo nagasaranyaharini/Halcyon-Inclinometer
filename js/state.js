@@ -26,6 +26,8 @@
       thermalRate: 0.22,
       thermalIntensity: 1.5,
       eddyStrength: 1.6,
+      eddyDriftMult: 1.0,
+      holdRate: 0.55,
     },
     2: {
       name: "Rising Flood",
@@ -35,10 +37,12 @@
       waterYRatio: 0.48,
       waveSpeed: 1.45,
       eddySpeed: 0.95,
-      swellAmp: 0.55,
+      swellAmp: 0.52,
       thermalRate: 0.28,
-      thermalIntensity: 2.5,
-      eddyStrength: 2.4,
+      thermalIntensity: 2.4,
+      eddyStrength: 2.3,
+      eddyDriftMult: 1.25,
+      holdRate: 0.48,
     },
     3: {
       name: "Eddy Surge",
@@ -92,7 +96,15 @@
     { platform: "B", slot: 2, label: "B-OUT", lever: 1.25 },
   ]);
 
-  function createInitialLoads() {
+  function createInitialLoads(level) {
+    if (level === 2) {
+      return [
+        { id: "iron", name: "Iron Ballast", short: "4kg", mass: 4, color: "#7a8c99", shape: "cylinder", location: "A", slot: 0 },
+        { id: "stone", name: "Basalt Core", short: "3kg", mass: 3, color: "#687882", shape: "stone", location: "C", slot: 0 },
+        { id: "brass", name: "Brass Weight", short: "2kg", mass: 2, color: "#d8b470", shape: "weight", location: "tray", slot: 0 },
+        { id: "buoy", name: "Cedar Float", short: "1kg", mass: 1, color: "#c28c59", shape: "float", location: "B", slot: 0 },
+      ];
+    }
     return [
       { id: "iron", name: "Iron Ballast", short: "4kg", mass: 4, color: "#7a8c99", shape: "cylinder", location: "A", slot: 1 },
       { id: "stone", name: "Basalt Core", short: "3kg", mass: 3, color: "#687882", shape: "stone", location: "tray", slot: 0 },
@@ -350,11 +362,16 @@
     state.inclinometer.selectedBobIndex = 0;
     state.inclinometer.hoveredBobIndex = -1;
     state.inclinometer.draggingBobIndex = -1;
-    state.inclinometer.loads = createInitialLoads();
+    state.inclinometer.loads = createInitialLoads(clamped);
     state.inclinometer.hoveredLoadId = null;
     state.inclinometer.draggingLoadId = null;
     state.switchback = createSwitchbackState(clamped);
     const preset = LEVEL_PRESETS[clamped] || LEVEL_PRESETS[1];
+    const driftMult = preset.eddyDriftMult || 1.0;
+    state.moonEddies = [
+      { id: 0, normX: 0.3, speed: 0.045 * driftMult, radius: 0.13, polarity: 1, phase: 0 },
+      { id: 1, normX: 0.7, speed: -0.036 * driftMult, radius: 0.12, polarity: -1, phase: 1.8 },
+    ];
     announce(`Level ${clamped} of 5: ${preset.name}. Grade the coastal switchback route.`);
   };
 
@@ -716,7 +733,8 @@
 
         if (inc.balanceState === BALANCE_STATES.BALANCED) {
           sb.instabilityMeter = Math.max(0, sb.instabilityMeter - dt * 0.18);
-          inc.equilibriumHold = Math.min(1, inc.equilibriumHold + dt * 0.55);
+          const holdRate = levelPreset.holdRate || 0.52;
+          inc.equilibriumHold = Math.min(1, inc.equilibriumHold + dt * holdRate);
           if (inc.equilibriumHold >= 1) {
             if (activeSection) {
               activeSection.completed = true;

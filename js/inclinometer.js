@@ -880,6 +880,8 @@
       guidance = "All 3 switchback sections graded! Press SPACE to advance.";
     } else if (inc.isBalanced) {
       guidance = "Level! Hold steady until the equilibrium bar locks in.";
+    } else if (state.level >= 2 && sb && sb.levelElapsed < 6.0) {
+      guidance = "Rising Flood: Use Platform C to dampen eddies & counter thermal drift.";
     } else if (inc.tiltDirection === "left") {
       guidance = "Tilted Left — drag weight or slide plumb-bob toward Node B (right).";
     } else if (inc.tiltDirection === "right") {
