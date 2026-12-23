@@ -35,7 +35,38 @@
     ctx.restore();
   }
 
-  function drawNodeChamber(ctx, x, y, ballast, label, isBalanced, t) {
+  function getBalancePalette(balanceState) {
+    const STATES = Halcyon.BALANCE_STATES || {
+      BALANCED: "balanced",
+      SLIGHTLY_TILTED: "slightly_tilted",
+      UNSTABLE: "unstable",
+    };
+
+    if (balanceState === STATES.BALANCED) {
+      return {
+        accent: "#8de3b8",
+        border: "rgba(141, 227, 184, 0.7)",
+        fluidTop: "#8de3b8",
+        statusText: "BALANCED · EQUILIBRIUM",
+      };
+    }
+    if (balanceState === STATES.SLIGHTLY_TILTED) {
+      return {
+        accent: "#f2c17d",
+        border: "rgba(242, 193, 125, 0.65)",
+        fluidTop: "#60b8c4",
+        statusText: "SLIGHTLY TILTED",
+      };
+    }
+    return {
+      accent: "#e87461",
+      border: "rgba(232, 116, 97, 0.75)",
+      fluidTop: "#e87461",
+      statusText: "UNSTABLE · REBALANCE",
+    };
+  }
+
+  function drawNodeChamber(ctx, x, y, ballast, label, palette, t) {
     const nodeW = 28;
     const nodeH = 44;
 
@@ -72,7 +103,7 @@
     // Internal ballast fluid level
     const fillH = Math.max(6, (nodeH - 10) * ballast);
     const fluidGrad = ctx.createLinearGradient(0, nodeH / 2 - fillH, 0, nodeH / 2);
-    fluidGrad.addColorStop(0, isBalanced ? "#8de3b8" : "#60b8c4");
+    fluidGrad.addColorStop(0, palette.fluidTop);
     fluidGrad.addColorStop(1, "#1e5d6b");
     ctx.fillStyle = fluidGrad;
     ctx.beginPath();
@@ -190,6 +221,7 @@
   function drawTwoNodeEquipment(ctx, w, h, state) {
     const inc = state.inclinometer;
     const t = state.elapsed;
+    const palette = getBalancePalette(inc.balanceState);
     const geom = Halcyon.getInclinometerGeometry(w, h, state);
     const { centerX, centerY, halfSpan, angleRad, bobs } = geom;
 
@@ -255,7 +287,7 @@
 
     // Animated air bubble inside vial (shifts toward high side)
     const bubbleOffset = Math.max(-22, Math.min(22, -inc.beamAngleDeg * 1.1));
-    ctx.fillStyle = inc.isBalanced ? "#8de3b8" : "#f2c17d";
+    ctx.fillStyle = palette.accent;
     ctx.beginPath();
     ctx.ellipse(bubbleOffset, -14, 7.5, 4.8, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -269,7 +301,7 @@
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = inc.isBalanced ? "#8de3b8" : "#e6c788";
+    ctx.fillStyle = palette.accent;
     ctx.beginPath();
     ctx.arc(0, 0, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -277,8 +309,8 @@
     ctx.restore();
 
     // Render Node A (Left) and Node B (Right)
-    drawNodeChamber(ctx, leftX, leftY, inc.nodeABallast, "NODE A", inc.isBalanced, t);
-    drawNodeChamber(ctx, rightX, rightY, inc.nodeBBallast, "NODE B", inc.isBalanced, t + 1.4);
+    drawNodeChamber(ctx, leftX, leftY, inc.nodeABallast, "NODE A", palette, t);
+    drawNodeChamber(ctx, rightX, rightY, inc.nodeBBallast, "NODE B", palette, t + 1.4);
 
     // Render interactive plumb-bobs suspended from the beam
     bobs.forEach((geomBob, idx) => {
@@ -335,16 +367,15 @@
     );
 
     // Compact Telemetry & Equilibrium HUD in upper sky (above tidepool)
-    const hudW = Math.min(430, w * 0.9);
-    const hudH = 78;
+    const palette = getBalancePalette(inc.balanceState);
+    const hudW = Math.min(440, w * 0.9);
+    const hudH = 82;
     const hudX = centerX - hudW / 2;
     const hudY = 66;
 
     ctx.fillStyle = "rgba(9, 21, 33, 0.74)";
-    ctx.strokeStyle = inc.isBalanced
-      ? "rgba(141, 227, 184, 0.65)"
-      : "rgba(226, 194, 134, 0.42)";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.roundRect(hudX, hudY, hudW, hudH, 12);
     ctx.fill();
@@ -358,7 +389,7 @@
 
     // Center Inclination Readout
     const angleText = `${inc.beamAngleDeg >= 0 ? "+" : ""}${inc.beamAngleDeg.toFixed(1)}°`;
-    ctx.fillStyle = inc.isBalanced ? "#8de3b8" : "#f7ebd2";
+    ctx.fillStyle = palette.accent;
     ctx.font = `700 22px "Courier New", monospace`;
     ctx.fillText(angleText, centerX, hudY + 26);
 
@@ -366,24 +397,26 @@
     const barW = hudW - 48;
     const barH = 8;
     const barX = hudX + 24;
-    const barY = hudY + 52;
+    const barY = hudY + 50;
 
     ctx.fillStyle = "rgba(18, 40, 58, 0.9)";
     ctx.beginPath();
     ctx.roundRect(barX, barY, barW, barH, 4);
     ctx.fill();
 
-    ctx.fillStyle = inc.isBalanced ? "#8de3b8" : "#e2c286";
+    ctx.fillStyle = palette.accent;
     ctx.beginPath();
     ctx.roundRect(barX, barY, Math.max(4, barW * inc.equilibriumHold), barH, 4);
     ctx.fill();
 
-    ctx.fillStyle = inc.isBalanced ? "#8de3b8" : "rgba(226, 194, 134, 0.85)";
-    ctx.font = `600 10px "Courier New", monospace`;
+    const tiltDirTag =
+      inc.tiltDirection === "level" ? "" : ` (${inc.tiltDirection.toUpperCase()})`;
+    ctx.fillStyle = palette.accent;
+    ctx.font = `600 10.5px "Courier New", monospace`;
     ctx.fillText(
-      inc.isBalanced ? "EQUILIBRIUM LOCKED" : "SHIFT BALLAST TO LEVEL",
+      `${palette.statusText}${tiltDirTag}  ·  STABILITY ${inc.stabilityScore}%`,
       centerX,
-      hudY + 68
+      hudY + 69
     );
 
     // Bottom briefing & controls card

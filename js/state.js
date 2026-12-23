@@ -7,6 +7,12 @@
     INTRO: "intro",
   });
 
+  const BALANCE_STATES = Object.freeze({
+    BALANCED: "balanced",
+    SLIGHTLY_TILTED: "slightly_tilted",
+    UNSTABLE: "unstable",
+  });
+
   const LEVEL_PRESETS = Object.freeze({
     1: {
       name: "Morning Calm",
@@ -62,6 +68,7 @@
 
   const Halcyon = (global.Halcyon = global.Halcyon || {});
   Halcyon.GAME_STATES = GAME_STATES;
+  Halcyon.BALANCE_STATES = BALANCE_STATES;
   Halcyon.LEVEL_PRESETS = LEVEL_PRESETS;
 
   const state = {
@@ -83,6 +90,10 @@
       nodeBBallast: 0.5,
       equilibriumHold: 0, // 0..1 progress while held level
       isBalanced: false,
+      balanceState: BALANCE_STATES.BALANCED,
+      balanceLabel: "BALANCED",
+      tiltDirection: "level",
+      stabilityScore: 100,
       plumbBobs: [
         { id: 0, label: "BOB 1", normPos: -0.45, dropLen: 46, mass: 1.0 },
         { id: 1, label: "BOB 2", normPos: 0.45, dropLen: 46, mass: 1.0 },
@@ -178,6 +189,10 @@
     state.inclinometer.nodeBBallast = 0.5;
     state.inclinometer.equilibriumHold = 0;
     state.inclinometer.isBalanced = false;
+    state.inclinometer.balanceState = BALANCE_STATES.BALANCED;
+    state.inclinometer.balanceLabel = "BALANCED";
+    state.inclinometer.tiltDirection = "level";
+    state.inclinometer.stabilityScore = 100;
     state.inclinometer.plumbBobs[0].normPos = -0.45;
     state.inclinometer.plumbBobs[0].dropLen = 46;
     state.inclinometer.plumbBobs[1].normPos = 0.45;
@@ -186,6 +201,49 @@
     state.inclinometer.hoveredBobIndex = -1;
     state.inclinometer.draggingBobIndex = -1;
     announce("Tidepool Eddy Inclinometer main menu. Press Space to begin survey.");
+  };
+
+  /**
+   * Core balance calculation system: evaluates whether the two inclinometer
+   * nodes are balanced, slightly tilted, or unstable based on beam angle,
+   * angular velocity, and level tolerances.
+   */
+  Halcyon.calculateBalanceState = function calculateBalanceState(
+    beamAngleDeg,
+    beamAngularVel,
+    level
+  ) {
+    const absAngle = Math.abs(beamAngleDeg);
+    const absVel = Math.abs(beamAngularVel);
+
+    // Slight tolerance tightening on higher levels while keeping Level 1 forgiving
+    const levelFactor = Math.max(0, (level || 1) - 1) * 0.1;
+    const balancedMaxDeg = Math.max(1.4, 2.0 - levelFactor);
+    const tiltedMaxDeg = Math.max(6.5, 8.5 - levelFactor * 2);
+
+    let status = BALANCE_STATES.UNSTABLE;
+    let label = "UNSTABLE";
+
+    if (absAngle <= balancedMaxDeg && absVel <= 6.5) {
+      status = BALANCE_STATES.BALANCED;
+      label = "BALANCED";
+    } else if (absAngle <= tiltedMaxDeg && absVel <= 18.0) {
+      status = BALANCE_STATES.SLIGHTLY_TILTED;
+      label = "SLIGHTLY TILTED";
+    }
+
+    const tiltDirection =
+      absAngle <= 0.6 ? "level" : beamAngleDeg < 0 ? "left" : "right";
+
+    // Normalized 0..100 stability score combining angle deviation and angular motion
+    const anglePenalty = Math.min(1, absAngle / 16) * 75;
+    const velPenalty = Math.min(1, absVel / 25) * 25;
+    const stabilityScore = Math.max(
+      0,
+      Math.min(100, Math.round(100 - anglePenalty - velPenalty))
+    );
+
+    return { status, label, tiltDirection, stabilityScore };
   };
 
   /**
@@ -271,11 +329,23 @@
       inc.beamAngularVel += accel * dt;
       inc.beamAngleDeg = Math.max(-32, Math.min(32, inc.beamAngleDeg + inc.beamAngularVel * dt));
 
-      inc.isBalanced = Math.abs(inc.beamAngleDeg) <= 1.5;
-      if (inc.isBalanced) {
+      const balanceEval = Halcyon.calculateBalanceState(
+        inc.beamAngleDeg,
+        inc.beamAngularVel,
+        state.level
+      );
+      inc.balanceState = balanceEval.status;
+      inc.balanceLabel = balanceEval.label;
+      inc.tiltDirection = balanceEval.tiltDirection;
+      inc.stabilityScore = balanceEval.stabilityScore;
+      inc.isBalanced = balanceEval.status === BALANCE_STATES.BALANCED;
+
+      if (inc.balanceState === BALANCE_STATES.BALANCED) {
         inc.equilibriumHold = Math.min(1, inc.equilibriumHold + dt * 0.45);
+      } else if (inc.balanceState === BALANCE_STATES.SLIGHTLY_TILTED) {
+        inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.12);
       } else {
-        inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.3);
+        inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.45);
       }
 
       state.playerTrimDeg = inc.trimBias * 20.0;
