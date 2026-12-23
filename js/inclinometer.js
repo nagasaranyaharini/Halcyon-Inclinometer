@@ -94,16 +94,104 @@
     ctx.restore();
   }
 
-  function drawTwoNodeEquipment(ctx, w, h, state) {
+  /**
+   * Returns shared screen-space geometry for the two-node beam and plumb-bobs.
+   */
+  Halcyon.getInclinometerGeometry = function getInclinometerGeometry(w, h, state) {
     const presets = Halcyon.LEVEL_PRESETS || {};
     const preset = presets[state.level] || { waterYRatio: 0.52 };
     const inc = state.inclinometer;
-    const t = state.elapsed;
 
     const centerX = w * 0.5;
     const centerY = h * preset.waterYRatio;
     const halfSpan = Math.min(185, Math.max(115, w * 0.16));
     const angleRad = (inc.beamAngleDeg * Math.PI) / 180;
+
+    const bobs = inc.plumbBobs.map((bob) => {
+      const localX = bob.normPos * halfSpan;
+      const collarX = centerX + Math.cos(angleRad) * localX;
+      const collarY = centerY + Math.sin(angleRad) * localX;
+      // Plumb-bob hangs vertically under gravity (with slight damped lag)
+      const swayX = -inc.beamAngularVel * 0.15;
+      const weightX = collarX + swayX;
+      const weightY = collarY + bob.dropLen;
+      return { bob, collarX, collarY, weightX, weightY };
+    });
+
+    return { centerX, centerY, halfSpan, angleRad, bobs };
+  };
+
+  function drawPlumbBob(ctx, geomBob, isSelected, isHovered, isDragging) {
+    const { bob, collarX, collarY, weightX, weightY } = geomBob;
+
+    ctx.save();
+
+    // Plumb line cord
+    ctx.strokeStyle = isDragging || isSelected ? "#f7ebd2" : "rgba(232, 198, 134, 0.78)";
+    ctx.lineWidth = isDragging ? 2 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(collarX, collarY);
+    ctx.lineTo(weightX, weightY);
+    ctx.stroke();
+
+    // Sliding brass collar on the beam
+    ctx.fillStyle = isSelected || isHovered ? "#f5dfb0" : "#c89f58";
+    ctx.strokeStyle = isSelected ? "#8de3b8" : "#162c3d";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(collarX - 7, collarY - 7, 14, 14, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Selection / hover halo around the hanging brass plumb-bob
+    if (isSelected || isHovered || isDragging) {
+      ctx.strokeStyle = isDragging
+        ? "#8de3b8"
+        : isSelected
+        ? "rgba(141, 227, 184, 0.75)"
+        : "rgba(245, 223, 176, 0.55)";
+      ctx.lineWidth = isDragging ? 2.2 : 1.5;
+      ctx.beginPath();
+      ctx.arc(weightX, weightY + 4, 16, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Faceted brass plumb-bob weight (teardrop/cone)
+    ctx.save();
+    ctx.translate(weightX, weightY);
+    const bobGrad = ctx.createLinearGradient(-8, -4, 8, 14);
+    bobGrad.addColorStop(0, "#f5dfb0");
+    bobGrad.addColorStop(0.55, "#c89f58");
+    bobGrad.addColorStop(1, "#7c5e2c");
+
+    ctx.fillStyle = bobGrad;
+    ctx.strokeStyle = isSelected ? "#8de3b8" : "#223645";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(8, 3);
+    ctx.lineTo(0, 15);
+    ctx.lineTo(-8, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Label below weight
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = isSelected ? "#8de3b8" : "rgba(247, 235, 210, 0.88)";
+    ctx.font = `700 9.5px "Courier New", monospace`;
+    ctx.fillText(bob.label, 0, 18);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawTwoNodeEquipment(ctx, w, h, state) {
+    const inc = state.inclinometer;
+    const t = state.elapsed;
+    const geom = Halcyon.getInclinometerGeometry(w, h, state);
+    const { centerX, centerY, halfSpan, angleRad, bobs } = geom;
 
     const leftX = centerX - Math.cos(angleRad) * halfSpan;
     const leftY = centerY - Math.sin(angleRad) * halfSpan;
@@ -191,6 +279,17 @@
     // Render Node A (Left) and Node B (Right)
     drawNodeChamber(ctx, leftX, leftY, inc.nodeABallast, "NODE A", inc.isBalanced, t);
     drawNodeChamber(ctx, rightX, rightY, inc.nodeBBallast, "NODE B", inc.isBalanced, t + 1.4);
+
+    // Render interactive plumb-bobs suspended from the beam
+    bobs.forEach((geomBob, idx) => {
+      drawPlumbBob(
+        ctx,
+        geomBob,
+        inc.selectedBobIndex === idx,
+        inc.hoveredBobIndex === idx,
+        inc.draggingBobIndex === idx
+      );
+    });
 
     ctx.restore();
   }
@@ -310,9 +409,9 @@
     );
 
     ctx.fillStyle = "rgba(226, 194, 134, 0.9)";
-    ctx.font = `500 11.5px "Courier New", monospace`;
+    ctx.font = `500 11px "Courier New", monospace`;
     ctx.fillText(
-      "A / D or ← / → to Shift Ballast   ·   R / ESC for Menu",
+      "Drag Plumb-Bobs · Tab / 1-2 Select · A/D Slide · W/S Cord · ESC Menu",
       centerX,
       cardY + 46
     );

@@ -43,11 +43,12 @@
     modalEyebrow.textContent = "INSTRUMENT HANDBOOK";
     modalTitle.textContent = "Calibration & Controls";
     modalBody.innerHTML = `
-      <p>Keep the weighted brass pendulum aligned with the true sea horizon as coastal swells roll beneath the survey buoy.</p>
+      <p>Reposition the weighted brass plumb-bobs along the two-node beam to counter the tidepool swell and keep the spirit vial level.</p>
       <ul class="control-list">
-        <li><span>Start Survey from Menu</span><span class="keycap">SPACE / ENTER</span></li>
-        <li><span>Navigate Menu Options</span><span class="keycap">↑ / ↓ or W / S</span></li>
-        <li><span>Trim Inclinometer</span><span class="keycap">A / D or ← / →</span></li>
+        <li><span>Select &amp; Drag Plumb-Bobs</span><span class="keycap">MOUSE DRAG</span></li>
+        <li><span>Switch Selected Plumb-Bob</span><span class="keycap">TAB or 1 / 2</span></li>
+        <li><span>Slide Plumb-Bob Along Beam</span><span class="keycap">A / D or ← / →</span></li>
+        <li><span>Adjust Plumb-Bob Cord Drop</span><span class="keycap">W / S or ↑ / ↓</span></li>
         <li><span>Return to Main Menu</span><span class="keycap">R / ESC</span></li>
       </ul>
     `;

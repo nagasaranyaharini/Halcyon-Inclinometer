@@ -83,11 +83,20 @@
       nodeBBallast: 0.5,
       equilibriumHold: 0, // 0..1 progress while held level
       isBalanced: false,
+      plumbBobs: [
+        { id: 0, label: "BOB 1", normPos: -0.45, dropLen: 46, mass: 1.0 },
+        { id: 1, label: "BOB 2", normPos: 0.45, dropLen: 46, mass: 1.0 },
+      ],
+      selectedBobIndex: 0,
+      hoveredBobIndex: -1,
+      draggingBobIndex: -1,
     },
     isLevel: false,
     keys: {
       left: false,
       right: false,
+      up: false,
+      down: false,
     },
     settings: {
       soundEnabled: true,
@@ -169,6 +178,13 @@
     state.inclinometer.nodeBBallast = 0.5;
     state.inclinometer.equilibriumHold = 0;
     state.inclinometer.isBalanced = false;
+    state.inclinometer.plumbBobs[0].normPos = -0.45;
+    state.inclinometer.plumbBobs[0].dropLen = 46;
+    state.inclinometer.plumbBobs[1].normPos = 0.45;
+    state.inclinometer.plumbBobs[1].dropLen = 46;
+    state.inclinometer.selectedBobIndex = 0;
+    state.inclinometer.hoveredBobIndex = -1;
+    state.inclinometer.draggingBobIndex = -1;
     announce("Tidepool Eddy Inclinometer main menu. Press Space to begin survey.");
   };
 
@@ -214,14 +230,30 @@
         );
       }
     } else if (state.mode === GAME_STATES.INTRO) {
-      const trimRate = 1.35; // bias units per second
       const inc = state.inclinometer;
+      const slideSpeed = 0.85; // normalized beam units per second
+      const dropSpeed = 42; // pixels per second
 
-      if (state.keys.left) inc.trimBias -= trimRate * dt;
-      if (state.keys.right) inc.trimBias += trimRate * dt;
-      inc.trimBias = Math.max(-1, Math.min(1, inc.trimBias));
+      // Keyboard repositioning of the currently selected plumb-bob
+      const selBob = inc.plumbBobs[inc.selectedBobIndex];
+      if (selBob && inc.draggingBobIndex === -1) {
+        if (state.keys.left) selBob.normPos -= slideSpeed * dt;
+        if (state.keys.right) selBob.normPos += slideSpeed * dt;
+        if (state.keys.up) selBob.dropLen -= dropSpeed * dt;
+        if (state.keys.down) selBob.dropLen += dropSpeed * dt;
 
-      // Distribute ballast between Node A (left) and Node B (right)
+        selBob.normPos = Math.max(-0.88, Math.min(0.88, selBob.normPos));
+        selBob.dropLen = Math.max(24, Math.min(76, selBob.dropLen));
+      }
+
+      // Compute net plumb-bob torque from positions along the beam (-0.88..+0.88)
+      const netBobMoment = inc.plumbBobs.reduce(
+        (sum, bob) => sum + bob.normPos * bob.mass * (0.85 + (bob.dropLen / 76) * 0.3),
+        0
+      );
+      inc.trimBias = Math.max(-1, Math.min(1, netBobMoment / 1.4));
+
+      // Distribute visual ballast between Node A (left) and Node B (right)
       inc.nodeABallast = 0.5 - inc.trimBias * 0.35;
       inc.nodeBBallast = 0.5 + inc.trimBias * 0.35;
 
@@ -230,10 +262,10 @@
       const waveRight = Halcyon.getWaveOffsetAt(0.64);
       const waveSlopeDeg = (waveRight - waveLeft) * 0.95 + state.swellAngleDeg * 0.65;
 
-      // Restoring torque from water slope + player ballast trim - angular damping
+      // Restoring torque from water slope + plumb-bob moment - angular damping
       const springK = 14.0;
       const damping = 5.2;
-      const targetAngle = waveSlopeDeg + inc.trimBias * 18.0;
+      const targetAngle = waveSlopeDeg + inc.trimBias * 20.0;
       const accel = (targetAngle - inc.beamAngleDeg) * springK - inc.beamAngularVel * damping;
 
       inc.beamAngularVel += accel * dt;
@@ -246,7 +278,7 @@
         inc.equilibriumHold = Math.max(0, inc.equilibriumHold - dt * 0.3);
       }
 
-      state.playerTrimDeg = inc.trimBias * 18.0;
+      state.playerTrimDeg = inc.trimBias * 20.0;
     }
 
     state.measuredAngleDeg =
