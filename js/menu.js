@@ -43,12 +43,12 @@
     modalEyebrow.textContent = "INSTRUMENT HANDBOOK";
     modalTitle.textContent = "Calibration & Controls";
     modalBody.innerHTML = `
-      <p>Reposition the weighted brass plumb-bobs along the two-node beam to counter the tidepool swell and keep the spirit vial level.</p>
+      <p>Distribute coastal loads across Platform A and Platform B for coarse balance, then fine-tune with the brass plumb-bobs.</p>
       <ul class="control-list">
+        <li><span>Drag Loads to Platform Slots</span><span class="keycap">MOUSE DRAG</span></li>
         <li><span>Select &amp; Drag Plumb-Bobs</span><span class="keycap">MOUSE DRAG</span></li>
         <li><span>Switch Selected Plumb-Bob</span><span class="keycap">TAB or 1 / 2</span></li>
-        <li><span>Slide Plumb-Bob Along Beam</span><span class="keycap">A / D or ← / →</span></li>
-        <li><span>Adjust Plumb-Bob Cord Drop</span><span class="keycap">W / S or ↑ / ↓</span></li>
+        <li><span>Slide Plumb-Bob / Adjust Cord</span><span class="keycap">WASD / ARROWS</span></li>
         <li><span>Return to Main Menu</span><span class="keycap">R / ESC</span></li>
       </ul>
     `;

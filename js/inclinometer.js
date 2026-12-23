@@ -138,6 +138,54 @@
     const halfSpan = Math.min(185, Math.max(115, w * 0.16));
     const angleRad = (inc.beamAngleDeg * Math.PI) / 180;
 
+    const leftX = centerX - Math.cos(angleRad) * halfSpan;
+    const leftY = centerY - Math.sin(angleRad) * halfSpan;
+    const rightX = centerX + Math.cos(angleRad) * halfSpan;
+    const rightY = centerY + Math.sin(angleRad) * halfSpan;
+
+    // Platform A & B 3-slot coordinates perched above each node
+    const platOffsetY = -36;
+    const slotSpacing = 24;
+    const platformSlots = [];
+    ["A", "B"].forEach((plat) => {
+      const px = plat === "A" ? leftX : rightX;
+      const py = (plat === "A" ? leftY : rightY) + platOffsetY;
+      for (let s = 0; s < 3; s++) {
+        const localSx = (s - 1) * slotSpacing;
+        platformSlots.push({
+          location: plat,
+          slot: s,
+          x: px + localSx,
+          y: py,
+        });
+      }
+    });
+
+    // Reserve Ballast Tray slots (centered above bottom card)
+    const trayY = h - 114;
+    const traySlots = [0, 1, 2, 3].map((s) => ({
+      location: "tray",
+      slot: s,
+      x: centerX + (s - 1.5) * 46,
+      y: trayY,
+    }));
+
+    const allSlots = platformSlots.concat(traySlots);
+
+    const loads = (inc.loads || []).map((load) => {
+      if (inc.draggingLoadId === load.id && inc.dragPointer) {
+        return { load, x: inc.dragPointer.x, y: inc.dragPointer.y };
+      }
+      const match = allSlots.find(
+        (sl) => sl.location === load.location && sl.slot === load.slot
+      );
+      return {
+        load,
+        x: match ? match.x : centerX,
+        y: match ? match.y : trayY,
+      };
+    });
+
     const bobs = inc.plumbBobs.map((bob) => {
       const localX = bob.normPos * halfSpan;
       const collarX = centerX + Math.cos(angleRad) * localX;
@@ -149,8 +197,169 @@
       return { bob, collarX, collarY, weightX, weightY };
     });
 
-    return { centerX, centerY, halfSpan, angleRad, bobs };
+    return {
+      centerX,
+      centerY,
+      halfSpan,
+      angleRad,
+      leftX,
+      leftY,
+      rightX,
+      rightY,
+      platformSlots,
+      traySlots,
+      allSlots,
+      loads,
+      bobs,
+    };
   };
+
+  function drawNodePlatform(ctx, cx, cy, label, isDraggingLoad) {
+    const platW = 78;
+    const platH = 9;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Support struts down to node cap
+    ctx.strokeStyle = "#b78c47";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-18, 0);
+    ctx.lineTo(-10, 14);
+    ctx.moveTo(18, 0);
+    ctx.lineTo(10, 14);
+    ctx.stroke();
+
+    // Brass platform deck
+    const grad = ctx.createLinearGradient(-platW / 2, 0, platW / 2, 0);
+    grad.addColorStop(0, "#9e7738");
+    grad.addColorStop(0.5, "#ebd098");
+    grad.addColorStop(1, "#9e7738");
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = "#f7ebd2";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(-platW / 2, -platH / 2, platW, platH, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // 3 slot sockets
+    for (let s = 0; s < 3; s++) {
+      const sx = (s - 1) * 24;
+      ctx.fillStyle = isDraggingLoad
+        ? "rgba(141, 227, 184, 0.35)"
+        : "rgba(9, 21, 33, 0.72)";
+      ctx.strokeStyle = isDraggingLoad ? "#8de3b8" : "rgba(226, 194, 134, 0.6)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(sx, -platH / 2 - 1, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = "rgba(247, 235, 210, 0.78)";
+    ctx.font = `700 9px "Courier New", monospace`;
+    ctx.fillText(`PLAT ${label}`, 0, -28);
+
+    ctx.restore();
+  }
+
+  function drawLoadTray(ctx, w, h, traySlots, isDraggingLoad) {
+    const trayW = 212;
+    const trayH = 38;
+    const trayX = w * 0.5 - trayW / 2;
+    const trayY = h - 134;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(9, 21, 33, 0.72)";
+    ctx.strokeStyle = isDraggingLoad
+      ? "rgba(141, 227, 184, 0.6)"
+      : "rgba(226, 194, 134, 0.35)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(trayX, trayY, trayW, trayH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    traySlots.forEach((sl) => {
+      ctx.fillStyle = "rgba(18, 42, 60, 0.85)";
+      ctx.strokeStyle = "rgba(226, 194, 134, 0.32)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(sl.x, sl.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = "rgba(226, 194, 134, 0.78)";
+    ctx.font = `600 9px "Courier New", monospace`;
+    ctx.fillText("BALLAST TRAY (DRAG LOADS TO PLATFORMS)", w * 0.5, trayY - 3);
+    ctx.restore();
+  }
+
+  function drawMovableLoad(ctx, geomLoad, isHovered, isDragging) {
+    const { load, x, y } = geomLoad;
+    ctx.save();
+    ctx.translate(x, y - (isDragging ? 6 : 8));
+
+    if (isHovered || isDragging) {
+      ctx.strokeStyle = isDragging ? "#8de3b8" : "#f5dfb0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = load.color;
+    ctx.strokeStyle = "#f7ebd2";
+    ctx.lineWidth = 1.4;
+
+    if (load.shape === "cylinder") {
+      ctx.beginPath();
+      ctx.roundRect(-10, -11, 20, 20, 3);
+      ctx.fill();
+      ctx.stroke();
+    } else if (load.shape === "stone") {
+      ctx.beginPath();
+      ctx.moveTo(-10, 8);
+      ctx.lineTo(-11, -2);
+      ctx.lineTo(-4, -10);
+      ctx.lineTo(7, -9);
+      ctx.lineTo(11, 2);
+      ctx.lineTo(8, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (load.shape === "weight") {
+      ctx.beginPath();
+      ctx.moveTo(-9, 8);
+      ctx.lineTo(-6, -7);
+      ctx.lineTo(6, -7);
+      ctx.lineTo(9, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 11, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Weight badge
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#091521";
+    ctx.font = `700 9px "Courier New", monospace`;
+    ctx.fillText(load.short, 0, 1);
+
+    ctx.restore();
+  }
 
   function drawPlumbBob(ctx, geomBob, isSelected, isHovered, isDragging) {
     const { bob, collarX, collarY, weightX, weightY } = geomBob;
@@ -223,12 +432,19 @@
     const t = state.elapsed;
     const palette = getBalancePalette(inc.balanceState);
     const geom = Halcyon.getInclinometerGeometry(w, h, state);
-    const { centerX, centerY, halfSpan, angleRad, bobs } = geom;
-
-    const leftX = centerX - Math.cos(angleRad) * halfSpan;
-    const leftY = centerY - Math.sin(angleRad) * halfSpan;
-    const rightX = centerX + Math.cos(angleRad) * halfSpan;
-    const rightY = centerY + Math.sin(angleRad) * halfSpan;
+    const {
+      centerX,
+      centerY,
+      halfSpan,
+      angleRad,
+      leftX,
+      leftY,
+      rightX,
+      rightY,
+      traySlots,
+      loads,
+      bobs,
+    } = geom;
 
     ctx.save();
 
@@ -312,6 +528,22 @@
     drawNodeChamber(ctx, leftX, leftY, inc.nodeABallast, "NODE A", palette, t);
     drawNodeChamber(ctx, rightX, rightY, inc.nodeBBallast, "NODE B", palette, t + 1.4);
 
+    // Render Node A & Node B Weighing Platforms
+    const isDraggingLoad = Boolean(inc.draggingLoadId);
+    drawNodePlatform(ctx, leftX, leftY - 36, "A", isDraggingLoad);
+    drawNodePlatform(ctx, rightX, rightY - 36, "B", isDraggingLoad);
+
+    // Render Reserve Ballast Tray & Movable Loads
+    drawLoadTray(ctx, w, h, traySlots, isDraggingLoad);
+    loads.forEach((geomLoad) => {
+      drawMovableLoad(
+        ctx,
+        geomLoad,
+        inc.hoveredLoadId === geomLoad.load.id,
+        inc.draggingLoadId === geomLoad.load.id
+      );
+    });
+
     // Render interactive plumb-bobs suspended from the beam
     bobs.forEach((geomBob, idx) => {
       drawPlumbBob(
@@ -381,11 +613,11 @@
     ctx.fill();
     ctx.stroke();
 
-    // Node A & Node B ballast readouts
+    // Node A & Node B load weight readouts
     ctx.font = `600 11px "Courier New", monospace`;
     ctx.fillStyle = "rgba(244, 235, 217, 0.85)";
-    ctx.fillText(`NODE A: ${Math.round(inc.nodeABallast * 100)}%`, hudX + 70, hudY + 24);
-    ctx.fillText(`NODE B: ${Math.round(inc.nodeBBallast * 100)}%`, hudX + hudW - 70, hudY + 24);
+    ctx.fillText(`NODE A: ${inc.nodeALoadKg.toFixed(0)} kg`, hudX + 70, hudY + 24);
+    ctx.fillText(`NODE B: ${inc.nodeBLoadKg.toFixed(0)} kg`, hudX + hudW - 70, hudY + 24);
 
     // Center Inclination Readout
     const angleText = `${inc.beamAngleDeg >= 0 ? "+" : ""}${inc.beamAngleDeg.toFixed(1)}°`;

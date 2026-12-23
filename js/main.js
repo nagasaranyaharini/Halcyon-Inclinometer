@@ -27,6 +27,58 @@
     };
   }
 
+  function hitTestLoad(x, y) {
+    if (
+      Halcyon.state.mode !== Halcyon.GAME_STATES.INTRO ||
+      !Halcyon.getInclinometerGeometry
+    ) {
+      return null;
+    }
+    const geom = Halcyon.getInclinometerGeometry(viewWidth, viewHeight, Halcyon.state);
+    for (let i = geom.loads.length - 1; i >= 0; i--) {
+      const item = geom.loads[i];
+      if (Math.hypot(x - item.x, y - (item.y - 8)) <= 20) {
+        return item.load.id;
+      }
+    }
+    return null;
+  }
+
+  function dropLoadAt(x, y) {
+    const inc = Halcyon.state.inclinometer;
+    if (!inc.draggingLoadId || !Halcyon.getInclinometerGeometry) return;
+
+    const geom = Halcyon.getInclinometerGeometry(viewWidth, viewHeight, Halcyon.state);
+    const draggedLoad = inc.loads.find((l) => l.id === inc.draggingLoadId);
+    if (!draggedLoad) return;
+
+    let bestSlot = null;
+    let bestDist = 48;
+    geom.allSlots.forEach((sl) => {
+      const d = Math.hypot(x - sl.x, y - sl.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestSlot = sl;
+      }
+    });
+
+    if (bestSlot) {
+      const occupant = inc.loads.find(
+        (l) =>
+          l.id !== draggedLoad.id &&
+          l.location === bestSlot.location &&
+          l.slot === bestSlot.slot
+      );
+      if (occupant) {
+        occupant.location = draggedLoad.location;
+        occupant.slot = draggedLoad.slot;
+      }
+      draggedLoad.location = bestSlot.location;
+      draggedLoad.slot = bestSlot.slot;
+      if (Halcyon.playMenuTick) Halcyon.playMenuTick();
+    }
+  }
+
   function hitTestPlumbBob(x, y) {
     if (
       Halcyon.state.mode !== Halcyon.GAME_STATES.INTRO ||
@@ -158,9 +210,22 @@
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
     const { x, y } = getCanvasCoords(e);
+    const inc = Halcyon.state.inclinometer;
+
+    const hitLoadId = hitTestLoad(x, y);
+    if (hitLoadId) {
+      inc.draggingLoadId = hitLoadId;
+      inc.dragPointer = { x, y };
+      canvas.style.cursor = "grabbing";
+      if (canvas.setPointerCapture) {
+        canvas.setPointerCapture(e.pointerId);
+      }
+      if (Halcyon.playMenuTick) Halcyon.playMenuTick();
+      return;
+    }
+
     const hitIdx = hitTestPlumbBob(x, y);
     if (hitIdx >= 0) {
-      const inc = Halcyon.state.inclinometer;
       inc.selectedBobIndex = hitIdx;
       inc.draggingBobIndex = hitIdx;
       canvas.style.cursor = "grabbing";
@@ -174,28 +239,44 @@
   canvas.addEventListener("pointermove", (e) => {
     const { x, y } = getCanvasCoords(e);
     const inc = Halcyon.state.inclinometer;
+
+    if (inc.draggingLoadId) {
+      inc.dragPointer = { x, y };
+      canvas.style.cursor = "grabbing";
+      return;
+    }
+
     if (inc.draggingBobIndex >= 0) {
       updateDraggedBob(x, y);
       canvas.style.cursor = "grabbing";
       return;
     }
 
-    const hitIdx = hitTestPlumbBob(x, y);
+    const hitLoadId = hitTestLoad(x, y);
+    inc.hoveredLoadId = hitLoadId;
+    const hitIdx = hitLoadId ? -1 : hitTestPlumbBob(x, y);
     inc.hoveredBobIndex = hitIdx;
-    canvas.style.cursor = hitIdx >= 0 ? "grab" : "default";
+    canvas.style.cursor = hitLoadId || hitIdx >= 0 ? "grab" : "default";
   });
 
   function endDrag(e) {
     const inc = Halcyon.state.inclinometer;
+    if (inc.draggingLoadId) {
+      const { x, y } = getCanvasCoords(e);
+      dropLoadAt(x, y);
+      inc.draggingLoadId = null;
+      inc.dragPointer = null;
+    }
     if (inc.draggingBobIndex >= 0) {
       inc.draggingBobIndex = -1;
-      if (canvas.releasePointerCapture && e && e.pointerId !== undefined) {
-        try {
-          canvas.releasePointerCapture(e.pointerId);
-        } catch (_) {}
-      }
-      canvas.style.cursor = inc.hoveredBobIndex >= 0 ? "grab" : "default";
     }
+    if (canvas.releasePointerCapture && e && e.pointerId !== undefined) {
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch (_) {}
+    }
+    canvas.style.cursor =
+      inc.hoveredLoadId || inc.hoveredBobIndex >= 0 ? "grab" : "default";
   }
 
   canvas.addEventListener("pointerup", endDrag);

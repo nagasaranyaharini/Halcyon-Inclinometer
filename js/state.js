@@ -66,10 +66,29 @@
     },
   });
 
+  const PLATFORM_SLOTS = Object.freeze([
+    { platform: "A", slot: 0, label: "A-OUT", lever: -1.25 },
+    { platform: "A", slot: 1, label: "A-MID", lever: -1.0 },
+    { platform: "A", slot: 2, label: "A-IN", lever: -0.75 },
+    { platform: "B", slot: 0, label: "B-IN", lever: 0.75 },
+    { platform: "B", slot: 1, label: "B-MID", lever: 1.0 },
+    { platform: "B", slot: 2, label: "B-OUT", lever: 1.25 },
+  ]);
+
+  function createInitialLoads() {
+    return [
+      { id: "iron", name: "Iron Ballast", short: "4kg", mass: 4, color: "#7a8c99", shape: "cylinder", location: "A", slot: 1 },
+      { id: "stone", name: "Basalt Core", short: "3kg", mass: 3, color: "#687882", shape: "stone", location: "tray", slot: 0 },
+      { id: "brass", name: "Brass Weight", short: "2kg", mass: 2, color: "#d8b470", shape: "weight", location: "B", slot: 1 },
+      { id: "buoy", name: "Cedar Float", short: "1kg", mass: 1, color: "#c28c59", shape: "float", location: "tray", slot: 1 },
+    ];
+  }
+
   const Halcyon = (global.Halcyon = global.Halcyon || {});
   Halcyon.GAME_STATES = GAME_STATES;
   Halcyon.BALANCE_STATES = BALANCE_STATES;
   Halcyon.LEVEL_PRESETS = LEVEL_PRESETS;
+  Halcyon.PLATFORM_SLOTS = PLATFORM_SLOTS;
 
   const state = {
     mode: GAME_STATES.TITLE,
@@ -101,6 +120,11 @@
       selectedBobIndex: 0,
       hoveredBobIndex: -1,
       draggingBobIndex: -1,
+      loads: createInitialLoads(),
+      hoveredLoadId: null,
+      draggingLoadId: null,
+      nodeALoadKg: 4.0,
+      nodeBLoadKg: 2.0,
     },
     isLevel: false,
     keys: {
@@ -200,6 +224,9 @@
     state.inclinometer.selectedBobIndex = 0;
     state.inclinometer.hoveredBobIndex = -1;
     state.inclinometer.draggingBobIndex = -1;
+    state.inclinometer.loads = createInitialLoads();
+    state.inclinometer.hoveredLoadId = null;
+    state.inclinometer.draggingLoadId = null;
     announce("Tidepool Eddy Inclinometer main menu. Press Space to begin survey.");
   };
 
@@ -309,11 +336,33 @@
         (sum, bob) => sum + bob.normPos * bob.mass * (0.85 + (bob.dropLen / 76) * 0.3),
         0
       );
-      inc.trimBias = Math.max(-1, Math.min(1, netBobMoment / 1.4));
+
+      // Compute strategic weight distribution from movable loads on Platforms A and B
+      let nodeAKg = 0;
+      let nodeBKg = 0;
+      let loadMoment = 0;
+
+      inc.loads.forEach((load) => {
+        if (load.location === "A" || load.location === "B") {
+          const slotDef = PLATFORM_SLOTS.find(
+            (s) => s.platform === load.location && s.slot === load.slot
+          );
+          const lever = slotDef ? slotDef.lever : load.location === "A" ? -1 : 1;
+          loadMoment += load.mass * lever;
+          if (load.location === "A") nodeAKg += load.mass;
+          else nodeBKg += load.mass;
+        }
+      });
+
+      inc.nodeALoadKg = nodeAKg;
+      inc.nodeBLoadKg = nodeBKg;
+
+      const combinedMoment = loadMoment * 0.24 + netBobMoment * 0.72;
+      inc.trimBias = Math.max(-1, Math.min(1, combinedMoment / 1.4));
 
       // Distribute visual ballast between Node A (left) and Node B (right)
-      inc.nodeABallast = 0.5 - inc.trimBias * 0.35;
-      inc.nodeBBallast = 0.5 + inc.trimBias * 0.35;
+      inc.nodeABallast = Math.max(0.15, Math.min(0.9, 0.5 - inc.trimBias * 0.35));
+      inc.nodeBBallast = Math.max(0.15, Math.min(0.9, 0.5 + inc.trimBias * 0.35));
 
       // Differential wave height between Node B (0.64) and Node A (0.36) drives buoyant torque
       const waveLeft = Halcyon.getWaveOffsetAt(0.36);
